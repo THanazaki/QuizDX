@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { afterAll } from "vitest";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -21,10 +22,17 @@ export const q = (period_number: number, body: string, extra = {}) => ({
 });
 export const questions = [q(1, "1-1"), q(1, "1-2"), q(2, "2-1")];
 
+// 作ったルームは、ファイルごとのテストの後に削除する
+const created: { host: SupabaseClient; roomId: string }[] = [];
+afterAll(async () => {
+  await Promise.all(created.map((r) => r.host.rpc("delete_room", { p_room_id: r.roomId })));
+});
+
 export async function setup(isPublic = true, p_questions: unknown[] = questions) {
   const host = await user();
   const quizId = await call(host, "save_quiz", { p_quiz_id: null, p_title: "テスト", p_questions });
   const room = await call(host, "create_room", { p_quiz_id: quizId, p_title: "ルーム", p_is_public: isPublic });
+  created.push({ host, roomId: room.room_id });
   const links = await call(host, "get_host_links", { p_room_id: room.room_id });
   return { host, quizId, roomId: room.room_id as string, code: room.recovery_code as string, links };
 }

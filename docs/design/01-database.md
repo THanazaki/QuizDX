@@ -180,6 +180,8 @@ revoke all on room_questions from anon, authenticated;
 
 | 関数 | 実行者 | 内容 |
 |---|---|---|
+| `close_room` / `archive_room` / `delete_room` | 司会者 | 終了、一覧から隠す（終了後のみ）、削除 |
+| `list_my_rooms` / `list_joined_rooms` | 本人 | 直近に動きがあった順のルーム |
 | `save_quiz(quiz_id, title, questions)` | クイズの所有者 | 検証し、問題全体を1トランザクションで置き換える。出題順と最終問題は並び順から設定 |
 | `list_my_rooms()` | 全員 | 自分が司会者のルームの一覧 |
 | `create_room(quiz_id, title, is_public)` | クイズの所有者 | 検証、問題の複製、トークンと復旧コードの発行 |

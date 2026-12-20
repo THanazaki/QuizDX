@@ -178,3 +178,33 @@ describe("Realtime", () => {
     await Promise.all([p.removeAllChannels(), outsider.removeAllChannels()]);
   });
 });
+
+describe("ルームの整理", () => {
+  const list = async (c: Awaited<ReturnType<typeof user>>) => (await call(c, "list_my_rooms")) as { id: string; status: string; archived: boolean }[];
+  const publicIds = async (c: Awaited<ReturnType<typeof user>>) => ((await call(c, "list_public_rooms")) as { id: string }[]).map((r) => r.id);
+
+  it("終了すると公開一覧から外れて参加できなくなり、アーカイブと削除ができる", async () => {
+    const { host, roomId, links } = await setup();
+    const [player, other] = [await user(), await user()];
+    await join(player, roomId, "p");
+    expect(await call(player, "list_joined_rooms")).toEqual([{ id: roomId, title: "ルーム" }]);
+    const p_room_id = roomId;
+    for (const [fn, args] of [["close_room", {}], ["delete_room", {}], ["archive_room", { p_archived: true }]] as const) {
+      await expect(call(other, fn, { p_room_id, ...args })).rejects.toThrow("not_host");
+    }
+    await expect(call(host, "archive_room", { p_room_id, p_archived: true })).rejects.toThrow("room_not_finished");
+
+    await call(host, "close_room", { p_room_id });
+    await call(host, "close_room", { p_room_id }); // 再送しても同じ
+    expect(await publicIds(other)).not.toContain(roomId);
+    expect(await call(player, "list_joined_rooms")).toEqual([]);
+    await expect(join(other, roomId, "q", links.join_token)).rejects.toThrow("room_finished");
+    expect(await call(player, "get_room_state", { p_room_id })).toMatchObject({ status: "game_finished", final: { ranking: [], period_champions: [] } });
+
+    await call(host, "archive_room", { p_room_id, p_archived: true });
+    expect(await list(host)).toMatchObject([{ id: roomId, status: "game_finished", archived: true }]);
+    await call(host, "delete_room", { p_room_id });
+    expect(await list(host)).toEqual([]);
+    await expect(call(player, "get_room_state", { p_room_id })).rejects.toThrow("not_member");
+  });
+});
