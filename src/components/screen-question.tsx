@@ -1,0 +1,51 @@
+"use client";
+
+import type { RoomQuestion, RoomState } from "@/lib/types";
+import type { Clocked } from "@/lib/use-room-state";
+import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
+import { DistributionChart } from "./distribution-chart";
+
+export function ScreenQuestion({ state, question: q }: { state: Clocked<RoomState>; question: RoomQuestion }) {
+  const answering = state.status === "answering";
+  const remaining = useRemaining(answering ? deadlineOf(state, q.deadline_at) : null);
+  if (state.status === "period_finished") {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-[4vh] text-center">
+        <h1 className="text-[10vh] font-bold">ピリオド {q.period_number} 終了</h1>
+        <p className="text-[4vh] text-slate-300">次の案内をお待ちください</p>
+      </main>
+    );
+  }
+  return (
+    <main className="flex min-h-dvh flex-col gap-[3vh] p-[4vh]">
+      <header className="flex items-center justify-between text-[3.5vh] text-slate-300">
+        <span>ピリオド {q.period_number}・第{q.number}問</span>
+        <span>生存 <strong data-testid="alive-count" className="text-white">{state.alive_count}</strong> 人</span>
+      </header>
+      <h1 className={`font-bold break-words ${state.status === "question_preview" ? "my-auto text-center text-[9vh] leading-tight" : "text-[5.5vh] leading-tight"}`}>
+        {q.body}
+      </h1>
+      {answering && (
+        <>
+          <p role="timer" className={`text-center text-[18vh] leading-none font-bold tabular-nums ${remaining !== null && remaining <= 5000 ? "text-amber-400" : ""}`}>
+            {remaining === null ? "" : remaining > 0 ? toSeconds(remaining) : "締切"}
+          </p>
+          <ol className="mt-auto grid grid-cols-2 gap-[2vh] text-[4vh]">
+            {q.choices?.map((c, i) => <li key={c.id} className="rounded-2xl bg-slate-800 px-[3vh] py-[2vh] break-all">{i + 1}. {c.text}</li>)}
+          </ol>
+        </>
+      )}
+      {q.distribution && q.choices && (
+        <div className="my-auto text-[4.5vh]">
+          <DistributionChart choices={q.choices} distribution={q.distribution} correct={q.correct_answers} />
+        </div>
+      )}
+      {state.status === "result" && (
+        <footer className="flex items-center justify-between text-[4vh]">
+          <span>正解者 <strong>{q.correct_count}</strong> 人 / 回答 {q.answer_count} 人</span>
+          {q.is_final_of_period && <strong className="rounded-xl bg-amber-400 px-[3vh] py-[1vh] text-slate-950">この問題がピリオド最終問題でした！</strong>}
+        </footer>
+      )}
+    </main>
+  );
+}

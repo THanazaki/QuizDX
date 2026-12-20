@@ -4,19 +4,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { errorCode } from "./errors";
 import { rpc, supabase } from "./supabase/client";
 
+/** `サーバー時刻(ms) + clock_offset` で、この端末の performance.now() に換算できる。 */
+export type Clocked<T> = T & { clock_offset: number };
+
 const FATAL = new Set(["not_member", "not_host", "not_authenticated"]);
 
 /**
  * ルームの状態をDBから取得し、更新通知・再接続・画面の再表示・定期実行で取り直す。
+ * `initial` は、このページを開いてから最初に取得した状態。
  * `ready` が true になるまで（公開端末の登録など）は取得しない。
  */
-export function useRoomState<T extends { version: number }>(
+export function useRoomState<T extends { version: number; server_now: string }>(
   fn: "get_room_state" | "get_host_state",
   roomId: string,
   ready: boolean,
   pollMs: (state: T | null) => number,
 ) {
-  const [state, setState] = useState<T | null>(null);
+  const [state, setState] = useState<Clocked<T> | null>(null);
+  const [initial, setInitial] = useState<T | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [fetchOk, setFetchOk] = useState(true);
   const [channelOk, setChannelOk] = useState(true);
@@ -27,6 +32,7 @@ export function useRoomState<T extends { version: number }>(
 
   const refresh = useCallback(async () => {
     const seq = ++requested.current;
+    const sent = performance.now();
     try {
       const next = await rpc<T>(fn, { p_room_id: roomId });
       setFetchOk(true);
@@ -34,7 +40,9 @@ export function useRoomState<T extends { version: number }>(
       if (next.version < version.current || seq < applied.current) return;
       version.current = next.version;
       applied.current = seq;
-      setState(next);
+      setInitial((s) => s ?? next);
+      // サーバー時刻は往復の中間で取られたとみなす
+      setState({ ...next, clock_offset: (sent + performance.now()) / 2 - Date.parse(next.server_now) });
     } catch (e) {
       const code = errorCode(e);
       if (FATAL.has(code)) setFatal(code);
@@ -92,5 +100,5 @@ export function useRoomState<T extends { version: number }>(
     };
   }, [ready, fatal, interval, refresh]);
 
-  return { state, fatal, online: fetchOk && channelOk, refresh };
+  return { state, initial, fatal, online: fetchOk && channelOk, refresh };
 }

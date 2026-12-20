@@ -1,0 +1,98 @@
+import { expect, test } from "@playwright/test";
+
+test("3端末で出題から正解発表、終了まで進行する", async ({ browser }) => {
+  const open = async (options = {}) => (await browser.newContext(options)).newPage();
+  const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const shot = async (name: string, page: Awaited<ReturnType<typeof open>>) => {
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
+  };
+  const host = await open();
+  host.on("dialog", (d) => d.accept());
+
+  await host.goto("/host/quizzes/new");
+  await host.getByLabel("クイズのタイトル").fill("進行確認");
+  await host.getByRole("button", { name: "ピリオド1に問題を追加" }).click();
+  for (const [qi, body] of ["日本の首都は？", "日本で一番高い山は？"].entries()) {
+    await host.getByLabel("問題文").nth(qi).fill(body);
+    const choices = [["東京", "大阪", "京都", "札幌"], ["富士山", "北岳", "槍ヶ岳", "立山"]][qi];
+    for (const [i, text] of choices.entries()) await host.getByLabel(`選択肢${i + 1}`, { exact: true }).nth(qi).fill(text);
+    await host.getByLabel("制限時間（秒）").nth(qi).fill("8");
+  }
+  await host.getByRole("button", { name: "保存する" }).click();
+  await host.getByRole("link", { name: "ルームを作る" }).click();
+  const title = `進行確認 ${Date.now()}`;
+  await host.getByLabel("ルーム名").fill(title);
+  await host.getByRole("button", { name: "ルームを作成" }).click();
+  await host.getByRole("checkbox", { name: /控えました/ }).check();
+  await host.getByRole("button", { name: "次へ" }).click();
+
+  const screen = await open({ viewport: { width: 1280, height: 720 } });
+  await screen.goto((await host.getByRole("link", { name: "公開端末の画面を開く" }).getAttribute("href"))!);
+  const join = async (name: string) => {
+    const p = await open(phone);
+    await p.goto("/");
+    await p.getByRole("link", { name: title }).click();
+    await p.getByLabel("ニックネーム").fill(name);
+    await p.getByRole("button", { name: "参加する" }).click();
+    await expect(p.getByTestId("nickname")).toHaveText(name);
+    return p;
+  };
+  const taro = await join("たろう");
+  const jiro = await join("じろう");
+  const status = host.getByTestId("status");
+
+  // シンキングタイム: 問題文だけが出る
+  await host.getByRole("button", { name: "出題: 日本の首都は？" }).click();
+  for (const p of [screen, taro, jiro]) {
+    await expect(p.getByRole("heading", { name: "日本の首都は？" })).toBeVisible();
+    await expect(p.getByText("東京")).toHaveCount(0);
+  }
+  await shot("preview", screen);
+
+  // 回答受付
+  await host.getByRole("button", { name: "回答開始" }).click();
+  await taro.getByRole("button", { name: "東京" }).tap();
+  await expect(taro.getByText("回答を受け付けました")).toBeVisible();
+  await expect(screen.getByRole("timer")).toHaveText(/^\d$/);
+  await shot("answering", screen);
+  // 回答前にリロードしても回答でき、回答後にリロードしても変更できない
+  await jiro.reload();
+  await jiro.getByRole("button", { name: "大阪" }).tap();
+  await expect(jiro.getByText("回答を受け付けました")).toBeVisible();
+  await expect(host.getByTestId("answered")).toHaveText("2");
+  await taro.reload();
+  await expect(taro.getByRole("button", { name: "東京" })).toHaveAttribute("aria-pressed", "true");
+  await expect(taro.getByRole("button", { name: "大阪" })).toBeDisabled();
+  await shot("play", taro);
+
+  // 締切後は自動で分布に進み、正解はまだ出ない
+  await expect(status).toHaveText("分布を表示中");
+  await expect(screen.getByTestId("choice-a")).toContainText("1人");
+  await expect(screen.getByText("✓ 正解")).toHaveCount(0);
+  await shot("distribution", screen);
+
+  await host.getByRole("button", { name: "正解発表" }).click();
+  await expect(screen.getByTestId("choice-a")).toContainText("✓ 正解");
+  await expect(taro.getByTestId("outcome")).toHaveText("○ 正解");
+  await expect(jiro.getByTestId("outcome")).toHaveText("× 不正解");
+  await shot("outcome", jiro);
+  await shot("hostresult", host);
+
+  // 最終問題であることは、正解発表で初めて分かる
+  await host.getByRole("button", { name: "出題: 日本で一番高い山は？" }).click();
+  await host.getByRole("button", { name: "回答開始" }).click();
+  await taro.getByRole("button", { name: "富士山" }).tap();
+  await expect(status).toHaveText("分布を表示中");
+  await expect(screen.getByTestId("choice-a")).toContainText("1人");
+  await expect(screen.getByText(/最終問題/)).toHaveCount(0);
+  await host.getByRole("button", { name: "正解発表" }).click();
+  await expect(screen.getByText(/最終問題でした/)).toBeVisible();
+  await shot("result", screen);
+
+  await host.getByRole("button", { name: "ピリオドを終了" }).click();
+  await expect(screen.getByText("ピリオド 1 終了")).toBeVisible();
+  await host.getByRole("button", { name: "ゲームを終了" }).click();
+  await expect(status).toHaveText("ゲーム終了");
+  await expect(screen.getByText("終了しました")).toBeVisible();
+  await expect(taro.getByText("このルームは終了しました。")).toBeVisible();
+});

@@ -5,6 +5,7 @@ import { errorMessage } from "@/lib/errors";
 import { ensureSession, rpc } from "@/lib/supabase/client";
 import type { RoomState } from "@/lib/types";
 import { useRoomState } from "@/lib/use-room-state";
+import { ScreenQuestion } from "./screen-question";
 import { JoinQr } from "./join-qr";
 import { ErrorText, Loading, Page, Reconnecting } from "./ui";
 
@@ -39,6 +40,7 @@ export function ScreenView({ roomId, token }: { roomId: string; token: string | 
     );
   }
   if (!state) return <Loading />;
+  if (state.question) return <><Reconnecting show={!online} /><ScreenQuestion state={state} question={state.question} /></>;
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-[3vh] p-[3vh] text-center">
       <Reconnecting show={!online} />
@@ -49,7 +51,7 @@ export function ScreenView({ roomId, token }: { roomId: string; token: string | 
           <p className="text-[4vh]">スマートフォンのカメラで読み取って参加</p>
         </>
       ) : (
-        <p className="text-[5vh]">{state.status === "game_finished" ? "終了しました" : "進行中"}</p>
+        <p className="text-[5vh]">終了しました</p>
       )}
       <p className="text-[4vh]">参加者 <strong data-testid="participant-count">{state.participant_count}</strong> 人</p>
     </main>

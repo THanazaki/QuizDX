@@ -1,0 +1,142 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { errorMessage, isRejected } from "@/lib/errors";
+import { rpc } from "@/lib/supabase/client";
+import type { RoomQuestion, RoomState } from "@/lib/types";
+import type { Clocked } from "@/lib/use-room-state";
+import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
+import { ErrorText } from "./ui";
+
+type Props = {
+  state: Clocked<RoomState>;
+  question: RoomQuestion;
+  me: NonNullable<RoomState["me"]>;
+  reloaded: boolean;
+  refresh: () => Promise<void>;
+};
+
+const STANDING = {
+  alive: ["生存中", "bg-emerald-700"],
+  eliminated: ["失格（観戦中）", "bg-rose-800"],
+  spectator: ["観戦中（次のピリオドから参加）", "bg-slate-700"],
+} as const;
+
+export function PlayQuestion({ state, question: q, me, reloaded, refresh }: Props) {
+  const [label, color] = STANDING[me.standing];
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-lg flex-col gap-5 p-4">
+      <header className="flex items-center justify-between gap-3">
+        <span className="truncate font-bold">{me.nickname}</span>
+        <span data-testid="standing" className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${color}`}>{label}</span>
+      </header>
+      {state.status === "period_finished" ? (
+        <p className="my-auto text-center text-2xl font-bold">ピリオド {q.period_number} 終了</p>
+      ) : (
+        <>
+          <p className="text-sm text-slate-400">ピリオド {q.period_number}・第{q.number}問</p>
+          <h1 className="text-xl font-bold break-words">{q.body}</h1>
+          {state.status === "question_preview" && <p className="my-auto text-center text-lg text-slate-300">まもなく回答開始です</p>}
+          {state.status === "answering" && <AnswerPanel state={state} question={q} canAnswer={me.standing === "alive"} reloaded={reloaded} refresh={refresh} />}
+          {(state.status === "showing_distribution" || state.status === "result") && <Outcome state={state} question={q} alive={me.standing !== "spectator"} />}
+        </>
+      )}
+    </main>
+  );
+}
+
+function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<Props, "me"> & { canAnswer: boolean }) {
+  const shownAt = useRef<number | null>(null);
+  const tapped = useRef(false);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const deadline = deadlineOf(state, q.deadline_at);
+  const remaining = useRemaining(deadline);
+
+  // 選択肢が実際に描画された後を計測の起点にする。リロード後は起点を失っているため計測しない
+  useEffect(() => {
+    if (reloaded) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        shownAt.current ??= performance.now();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reloaded]);
+
+  async function answer(choiceId: string) {
+    const now = performance.now();
+    if (tapped.current || deadline === null || now >= deadline) return;
+    tapped.current = true;
+    const elapsed = shownAt.current === null ? null : Math.round(now - shownAt.current);
+    setPicked([choiceId]);
+    setError("");
+    const giveUp = deadline + (q.grace_ms ?? 0);
+    for (;;) {
+      try {
+        const r = await rpc<{ selected: string[] }>("submit_answer", {
+          p_room_question_id: q.id, p_selected: [choiceId], p_client_elapsed_ms: elapsed,
+        });
+        setPicked(r.selected);
+        setSaved(true);
+        void refresh();
+        return;
+      } catch (e) {
+        // 通信エラーのときだけ、同じ計測値のまま再送する
+        if (isRejected(e) || performance.now() >= giveUp) {
+          setPicked(null);
+          setError(errorMessage(e));
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 300 + Math.random() * 200));
+      }
+    }
+  }
+
+  const selected = q.my_answer?.selected ?? picked;
+  const done = saved || Boolean(q.my_answer);
+  const closed = remaining !== null && remaining <= 0;
+  return (
+    <>
+      <p role="timer" className="text-center text-5xl font-bold tabular-nums">{remaining === null ? "" : closed ? "締切" : toSeconds(remaining)}</p>
+      <div className="flex flex-col gap-3">
+        {q.choices?.map((c, i) => {
+          const mine = selected?.includes(c.id);
+          return (
+            <button key={c.id} disabled={!canAnswer || Boolean(selected) || closed} aria-pressed={Boolean(mine)} onClick={() => answer(c.id)}
+              className={`min-h-18 touch-manipulation rounded-2xl border-2 px-5 py-3 text-left text-lg font-bold break-all ${mine ? "border-white bg-indigo-600" : "border-slate-600 bg-slate-800 active:bg-indigo-700 disabled:opacity-50"}`}>
+              {i + 1}. {c.text}
+            </button>
+          );
+        })}
+      </div>
+      <ErrorText>{error}</ErrorText>
+      <p role="status" className="text-center text-slate-300">
+        {!canAnswer ? "この問題には回答できません" : done ? "回答を受け付けました" : selected ? "送信中…" : closed ? "受付を終了しました" : "タップした時点で確定します"}
+      </p>
+    </>
+  );
+}
+
+function Outcome({ state, question: q, alive }: { state: RoomState; question: RoomQuestion; alive: boolean }) {
+  const text = (ids?: string[]) => q.choices?.filter((c) => ids?.includes(c.id)).map((c) => c.text).join("、");
+  const revealed = state.status === "result";
+  return (
+    <div className="my-auto flex flex-col gap-4 text-center">
+      {alive && revealed && (
+        <p data-testid="outcome" className={`rounded-2xl py-6 text-4xl font-bold ${q.my_correct ? "bg-emerald-600" : "bg-rose-800"}`}>
+          {q.my_correct ? "○ 正解" : q.my_answer ? "× 不正解" : "未回答"}
+        </p>
+      )}
+      {alive && (
+        <p>
+          あなたの回答: <strong>{text(q.my_answer?.selected) || "なし"}</strong>
+          {q.my_answer && `（${(q.my_answer.response_time_ms / 1000).toFixed(2)}秒）`}
+        </p>
+      )}
+      {revealed ? <p>正解: <strong className="text-emerald-300">{text(q.correct_answers)}</strong></p> : <p className="text-lg">正解発表をお待ちください</p>}
+      {q.is_final_of_period && <p className="font-bold text-amber-300">ピリオド最終問題でした！</p>}
+    </div>
+  );
+}

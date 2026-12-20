@@ -6,11 +6,12 @@ import { errorMessage } from "@/lib/errors";
 import { ensureSession, rpc } from "@/lib/supabase/client";
 import type { HostState } from "@/lib/types";
 import { useRoomState } from "@/lib/use-room-state";
+import { HostControls } from "./host-controls";
 import { JoinQr } from "./join-qr";
 import { RecoveryCode } from "./recovery-code";
 import { ErrorText, Loading, Page, Reconnecting } from "./ui";
 
-const pollMs = (s: HostState | null) => (s?.status === "waiting" ? 3000 : 10000);
+const pollMs = (s: HostState | null) => (s?.status === "waiting" ? 3000 : s?.status === "answering" ? 1000 : 10000);
 
 export function HostPanel({ roomId }: { roomId: string }) {
   const [ready, setReady] = useState(false);
@@ -59,6 +60,7 @@ export function HostPanel({ roomId }: { roomId: string }) {
       <Reconnecting show={!online} />
       <ErrorText>{error}</ErrorText>
       {notice && <p role="status" className="rounded-lg bg-emerald-900 px-4 py-3">{notice}</p>}
+      <HostControls state={state} refresh={refresh} />
       <section className="card grid gap-5 sm:grid-cols-[14rem_1fr]">
         {links ? <JoinQr roomId={roomId} token={links.join_token} className="w-full max-w-56 rounded-lg" /> : <Loading />}
         <div className="flex flex-col items-start gap-3">
@@ -96,7 +98,7 @@ export function HostPanel({ roomId }: { roomId: string }) {
             <li key={q.id} className="rounded-lg bg-slate-900 px-4 py-3">
               <span className="mr-2 text-sm text-slate-400">P{q.period_number}-{q.order_in_period}</span>
               {q.body}
-              <span className="ml-2 text-sm text-slate-400">{q.time_limit_seconds}秒{q.is_final_of_period && "・最終問題"}</span>
+              <span className="ml-2 text-sm text-slate-400">{q.time_limit_seconds}秒{q.is_final_of_period && "・最終問題"}{q.presented && "・出題済み"}</span>
             </li>
           ))}
         </ol>

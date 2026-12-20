@@ -18,11 +18,23 @@ const MESSAGES: Record<string, string> = {
   nickname_taken: "そのニックネームは使われています。別の名前を入力してください。",
   invalid_code: "ルームIDまたは復旧コードが違います。",
   too_many_attempts: "失敗が続いたため制限中です。1時間ほど空けてください。",
+  invalid_transition: "今の段階ではこの操作はできません。",
+  question_unavailable: "この問題は出題できません。",
+  no_participants: "参加者が1人もいないため、出題できません。",
+  too_early: "まだ回答を受け付けています。",
+  answer_closed: "回答の受付は終了しました。",
+  not_alive: "この問題には回答できません。次のピリオドまでお待ちください。",
+  invalid_answer: "回答の形式が正しくありません。",
   already_host: "このブラウザはすでに司会者です。",
 };
 
 export function errorCode(e: unknown): string {
   return typeof e === "object" && e && "message" in e ? String(e.message) : String(e);
+}
+
+/** サーバーが理由を示して拒否したエラー。再送しても結果は変わらない。 */
+export function isRejected(e: unknown): boolean {
+  return errorCode(e) in MESSAGES;
 }
 
 export function isRateLimited(e: unknown): boolean {

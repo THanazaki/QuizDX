@@ -17,6 +17,27 @@ export type QuestionInput = {
   time_limit_seconds: number;
 };
 
+export type Distribution = { choice_id: string; count: number }[];
+
+/** 段階に応じて公開された値だけが入る。 */
+export type RoomQuestion = {
+  id: string;
+  body: string;
+  period_number: number;
+  number: number;
+  choices?: Choice[];
+  time_limit_seconds?: number;
+  deadline_at?: string;
+  grace_ms?: number;
+  my_answer?: { selected: string[]; response_time_ms: number };
+  distribution?: Distribution;
+  answer_count?: number;
+  correct_answers?: string[];
+  correct_count?: number;
+  is_final_of_period?: boolean;
+  my_correct?: boolean;
+};
+
 export type RoomState = {
   room_id: string;
   title: string;
@@ -24,7 +45,9 @@ export type RoomState = {
   version: number;
   server_now: string;
   participant_count: number;
-  me?: { entry_id: string; nickname: string };
+  alive_count: number;
+  me?: { entry_id: string; nickname: string; standing: "alive" | "eliminated" | "spectator" };
+  question?: RoomQuestion;
   join_token?: string;
 };
 
@@ -35,6 +58,25 @@ export type HostState = {
   version: number;
   server_now: string;
   is_public: boolean;
+  next_period_number: number | null;
+  current?: {
+    question_id: string;
+    deadline_at: string | null;
+    grace_ms: number;
+    alive_count: number;
+    distribution: Distribution;
+    answers: {
+      entry_id: string;
+      nickname: string;
+      selected: string[];
+      response_time_ms: number;
+      client_elapsed_ms: number | null;
+      server_elapsed_ms: number;
+      timing_source: "client" | "server";
+      is_correct: boolean | null;
+      timing_gap: boolean;
+    }[];
+  };
   participants: { entry_id: string; nickname: string }[];
   questions: (QuestionInput & {
     id: string;

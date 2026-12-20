@@ -1,0 +1,35 @@
+import type { Choice, Distribution } from "@/lib/types";
+
+/** 選択肢ごとの人数。値を直接表示するため凡例は不要。正解の発表後は色と文字の両方で示す。 */
+export function DistributionChart({ choices, distribution, correct }: {
+  choices: Choice[];
+  distribution: Distribution;
+  correct?: string[];
+}) {
+  const max = Math.max(1, ...distribution.map((d) => d.count));
+  return (
+    <ul className="flex w-full flex-col gap-[0.6em]" aria-label="選択肢ごとの回答人数">
+      {choices.map((c, i) => {
+        const count = distribution.find((d) => d.choice_id === c.id)?.count ?? 0;
+        const isCorrect = correct?.includes(c.id);
+        return (
+          <li key={c.id} data-testid={`choice-${c.id}`} className={correct && !isCorrect ? "text-slate-400" : "text-white"}>
+            <div className="flex items-baseline justify-between gap-[1em] text-left">
+              <span className="break-all">
+                {i + 1}. {c.text}
+                {isCorrect && <strong className="ml-[0.6em] whitespace-nowrap text-emerald-300">✓ 正解</strong>}
+              </span>
+              <strong className="shrink-0 tabular-nums">{count}人</strong>
+            </div>
+            <div className="mt-[0.2em] h-[0.5em] border-l border-slate-500">
+              <div
+                className={`h-full rounded-r transition-[width] duration-700 ${correct ? (isCorrect ? "bg-emerald-500" : "bg-slate-600") : "bg-indigo-500"}`}
+                style={{ width: `${(count / max) * 100}%` }}
+              />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
