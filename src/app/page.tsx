@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PublicRooms } from "@/components/public-rooms";
 import { Page } from "@/components/ui";
+import { isLocalDemo } from "@/lib/demo";
 
 export default function Home() {
   return (
@@ -8,6 +9,7 @@ export default function Home() {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-bold">参加できるルーム</h2>
         <PublicRooms />
+        {isLocalDemo && <Link className="btn-sub self-start" href="/player">デモルームに「player」として参加</Link>}
       </section>
       <section className="card flex flex-col gap-3">
         <h2 className="text-lg font-bold">司会者メニュー</h2>

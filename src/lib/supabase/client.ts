@@ -1,11 +1,19 @@
 import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { isDemoPlayer } from "../demo";
+
+let demoClient: SupabaseClient | null = null;
 
 // createBrowserClient はブラウザ内で同じインスタンスを返す
-export function supabase() {
-  return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-  );
+export function supabase(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+  if (isDemoPlayer()) {
+    // 同じブラウザの司会者とは別のセッションを使う
+    demoClient ??= createBrowserClient(url, key, { isSingleton: false, cookieOptions: { name: "sb-demo-player" } });
+    return demoClient;
+  }
+  return createBrowserClient(url, key);
 }
 
 let pending: Promise<string> | null = null;

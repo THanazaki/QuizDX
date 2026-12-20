@@ -42,6 +42,7 @@ async function createRoom() {
   const r = await rpc<{ room_id: string; recovery_code: string }>(c, "create_room", { p_quiz_id: quizId, p_title: "デモルーム", p_is_public: true });
   console.log(`ルームID:   ${r.room_id}\n復旧コード: ${r.recovery_code.match(/.{4}/g)!.join("-")}`);
   console.log("http://localhost:3000/host/recover で入力すると、司会者になれます。");
+  console.log(`http://localhost:3000/player?room=${r.room_id} を開くと、「player」として参加できます。`);
   return r.room_id;
 }
 
