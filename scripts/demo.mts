@@ -48,7 +48,7 @@ async function createRoom(c: SupabaseClient) {
   const quizId = await rpc<string>(c, "save_quiz", {
     p_quiz_id: null, p_title: "デモクイズ",
     p_questions: QUIZ.map(([period_number, body, texts, correct]) => ({
-      period_number, body, time_limit_seconds: 20, correct_answers: ["abcd"[correct]],
+      period_number, body, time_limit_seconds: 10, correct_answers: ["abcd"[correct]],
       choices: texts.map((text, i) => ({ id: "abcd"[i], text })),
     })),
   });
@@ -84,7 +84,7 @@ async function play(name: string, roomId: string) {
       console.log(`${name}: 回答しない`);
       continue;
     }
-    await sleep(1000 + Math.random() * 10000);
+    await sleep(1000 + Math.random() * 8000);
     const known = QUIZ.find(([, body]) => body === q.body);
     const pick = known && Math.random() < 0.8 ? "abcd"[known[3]] : q.choices[Math.floor(Math.random() * q.choices.length)].id;
     await rpc(c, "submit_answer", { p_room_question_id: q.id, p_selected: [pick], p_client_elapsed_ms: Math.round(performance.now() - shown) })

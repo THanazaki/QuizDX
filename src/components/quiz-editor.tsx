@@ -14,7 +14,7 @@ const blank = (): Draft => ({
   body: "",
   choices: ["a", "b", "c", "d"].map((id) => ({ id, text: "" })),
   correct_answers: ["a"],
-  time_limit_seconds: 20,
+  time_limit_seconds: 10,
 });
 
 export function QuizEditor({ quizId }: { quizId: string | null }) {
