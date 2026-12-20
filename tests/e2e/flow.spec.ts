@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { deleteRooms } from "./cleanup";
 
 /** 繰り返さない演出がすべて終わるまで待つ */
 const finishAnimations = (page: Page) =>
@@ -122,6 +123,7 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
   await expect(host.getByTestId("ranking")).toContainText("さぶろう");
   await shot("final", screen);
   await shot("playfinal", taro);
+  await deleteRooms(host);
 });
 
 test("100人規模の結果でも、公開端末の画面からはみ出さない", async ({ browser }) => {

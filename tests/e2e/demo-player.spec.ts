@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { deleteRooms } from "./cleanup";
 
 test("同じブラウザで、司会者とデモの解答者を同時に使える", async ({ browser }) => {
   const context = await browser.newContext();
@@ -36,4 +37,5 @@ test("同じブラウザで、司会者とデモの解答者を同時に使え�
   const other = await (await browser.newContext()).newPage();
   await other.goto(`/player?room=${room}`);
   await expect(other.getByText("player2")).toBeVisible();
+  await deleteRooms(host);
 });

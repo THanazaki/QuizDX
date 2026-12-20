@@ -11,6 +11,7 @@ const MESSAGES: Record<string, string> = {
   room_started: "開始後は問題を反映できません。",
   room_not_found: "ルームが見つかりません。",
   room_finished: "このルームは終了しました。",
+  room_not_finished: "アーカイブできるのは、終了したルームだけです。",
   room_full: "定員（100人）に達しています。",
   host_cannot_join: "自分が司会をしているルームには、解答者として参加できません。",
   invalid_token: "URLが正しくないか、無効になっています。QRコードを読み取り直してください。",

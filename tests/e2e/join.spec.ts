@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
+import { deleteRooms } from "./cleanup";
 
 async function createRoom(host: Page, title: string) {
   await host.goto("/host/quizzes/new");
@@ -98,4 +99,5 @@ test("QR参加からリロード後の復帰、公開端末、復旧コードま
       await p.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
     }
   }
+  await deleteRooms(backup);
 });

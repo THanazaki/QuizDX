@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { ensureSession, rpc, supabase } from "@/lib/supabase/client";
+import { HostRooms } from "./host-rooms";
 import { RecoveryCode } from "./recovery-code";
 import { ErrorText, Loading } from "./ui";
 
@@ -49,24 +50,27 @@ export function NewRoom({ initialQuiz }: { initialQuiz: string }) {
   }
   if (!quizzes) return error ? <ErrorText>{error}</ErrorText> : <Loading />;
   return (
-    <form onSubmit={submit} className="card flex flex-col gap-4">
-      <label className="flex flex-col gap-2">
-        ルーム名
-        <input className="input" required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <label className="flex flex-col gap-2">
-        使用するクイズ
-        <select className="input" required value={quiz} onChange={(e) => setQuiz(e.target.value)}>
-          <option value="">選んでください</option>
-          {quizzes.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
-        </select>
-      </label>
-      <label className="flex items-center gap-3">
-        <input type="checkbox" className="size-5" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
-        公開ルーム一覧に表示する（外すとQRコードからだけ参加できます）
-      </label>
-      <ErrorText>{error}</ErrorText>
-      <button className="btn" disabled={busy}>{busy ? "作成しています…" : "ルームを作成"}</button>
-    </form>
+    <>
+      <form onSubmit={submit} className="card flex flex-col gap-4">
+        <label className="flex flex-col gap-2">
+          ルーム名
+          <input className="input" required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-2">
+          使用するクイズ
+          <select className="input" required value={quiz} onChange={(e) => setQuiz(e.target.value)}>
+            <option value="">選んでください</option>
+            {quizzes.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-3">
+          <input type="checkbox" className="size-5" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+          公開ルーム一覧に表示する（外すとQRコードからだけ参加できます）
+        </label>
+        <ErrorText>{error}</ErrorText>
+        <button className="btn" disabled={busy}>{busy ? "作成しています…" : "ルームを作成"}</button>
+      </form>
+      <HostRooms />
+    </>
   );
 }

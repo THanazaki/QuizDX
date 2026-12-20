@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { ensureSession, supabase } from "@/lib/supabase/client";
+import { HostRooms } from "./host-rooms";
 import { ErrorText, Loading } from "./ui";
 
 type Quiz = { id: string; title: string; questions: { count: number }[] };
@@ -55,31 +56,5 @@ export function QuizList() {
       <HostRooms />
       <Link className="btn-sub" href="/host/recover">別の端末のルームを復旧コードで引き継ぐ</Link>
     </>
-  );
-}
-
-function HostRooms() {
-  const [rooms, setRooms] = useState<{ id: string; title: string; status: string }[]>([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    ensureSession()
-      .then(() => supabase().rpc("list_my_rooms"))
-      .then(({ data, error }) => {
-        if (error) throw error;
-        setRooms(data ?? []);
-      })
-      .catch((e) => setError(errorMessage(e)));
-  }, []);
-  if (!error && rooms.length === 0) return null;
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-bold">作成したルーム</h2>
-      <ErrorText>{error}</ErrorText>
-      {rooms.map((r) => (
-        <Link key={r.id} className="card hover:border-indigo-400" href={`/rooms/${r.id}/host`}>
-          {r.title}{r.status === "game_finished" && "（終了）"}
-        </Link>
-      ))}
-    </section>
   );
 }

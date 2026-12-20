@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { PublicRooms } from "@/components/public-rooms";
+import { ResumeRooms } from "@/components/resume-rooms";
 import { Page } from "@/components/ui";
 import { isLocalDemo } from "@/lib/demo";
 
 export default function Home() {
   return (
     <Page title="QuizDX">
+      <ResumeRooms />
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-bold">参加できるルーム</h2>
         <PublicRooms />

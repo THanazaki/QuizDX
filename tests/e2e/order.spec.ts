@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { deleteRooms } from "./cleanup";
 
 test("ピリオドの最後に並べ替えクイズを出題して回答できる", async ({ browser }) => {
   const host = await (await browser.newContext()).newPage();
@@ -65,4 +66,5 @@ test("ピリオドの最後に並べ替えクイズを出題して回答でき�
   await expect(player.getByTestId("outcome")).toContainText("正解");
   await expect(player.getByText("B. 札幌 → D. 仙台 → A. 大阪 → C. 那覇").first()).toBeVisible();
   await shot("order-result");
+  await deleteRooms(host);
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { deleteRooms } from "./cleanup";
 
 // 定期的な再取得（10秒ごと）より短い時間で反映されることを確かめ、Realtimeの通知が届いていることを保証する
 const soon = { timeout: 3000 };
@@ -84,4 +85,5 @@ test("同じルームの3画面が、全状態とリロード後で一致する"
     await expect(screen.getByTestId("winners")).toHaveText("どうき", soon);
     await expect(play.getByTestId("my-rank")).toHaveText("1位", soon);
   });
+  await deleteRooms(host);
 });

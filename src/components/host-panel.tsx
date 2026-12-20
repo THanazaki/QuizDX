@@ -8,6 +8,7 @@ import type { HostState } from "@/lib/types";
 import { useRoomState, type Clocked } from "@/lib/use-room-state";
 import { HostControls, useHostActions } from "./host-controls";
 import { ParticipantList, QuestionList } from "./host-lists";
+import { ConnectLinks } from "./connect-links";
 import { JoinQr } from "./join-qr";
 import { RecoveryCode } from "./recovery-code";
 import { ErrorText, Loading, Page, Reconnecting } from "./ui";
@@ -86,10 +87,8 @@ function Dashboard({ state, refresh }: { state: Clocked<HostState>; refresh: () 
               <h2 className="text-lg font-bold">{finished ? "参加受付は終了しました" : `参加受付（${state.is_public ? "公開" : "非公開"}）`}</h2>
               <p className="text-3xl font-bold"><span data-testid="participant-count">{state.participants.length}</span><span className="text-base"> / 100人</span></p>
               {!waiting && !finished && <p className="text-sm text-slate-400">途中参加の人は、次のピリオドから回答できます。</p>}
+              {links && <ConnectLinks roomId={roomId} joinToken={links.join_token} screenToken={links.screen_token} finished={finished} />}
               <div className="flex flex-wrap gap-2">
-                {links && (
-                  <a className="btn-sub" target="_blank" rel="noreferrer" href={`/rooms/${roomId}/screen?token=${links.screen_token}`}>公開端末の画面を開く</a>
-                )}
                 <button className="btn-sub" disabled={busy} onClick={() => run(async () => {
                   if (!confirm("新しい復旧コードを発行しますか？ 古いコードは使えなくなります。公開画面に映っていないことを確認してください。")) return;
                   setNewCode(await rpc<string>("reissue_recovery_code", { p_room_id: roomId }));

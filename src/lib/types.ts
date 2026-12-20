@@ -112,4 +112,13 @@ export type HostState = {
   })[];
 };
 
+export type HostRoom = {
+  id: string;
+  title: string;
+  status: RoomStatus;
+  archived: boolean;
+  participant_count: number;
+  created_at: string;
+};
+
 export type PublicRoom = { id: string; title: string; status: RoomStatus; participant_count: number };
