@@ -5,6 +5,7 @@
 //   PLAYERS=100 npm run demo   ボットの人数を変える（初期値12、最大100）
 //   npm run demo -- --host <ルームID> <復旧コード>  ボットは増やさず、既存のルームの司会だけを自動で進める
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { readFile, writeFile } from "node:fs/promises";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -32,6 +33,23 @@ async function login() {
   const c = createClient(url, key, { auth: { persistSession: false } });
   const { error } = await c.auth.signInAnonymously();
   if (error) throw error;
+  return c;
+}
+/** 前回と同じ司会者でログインし、前回のデモルームを終了する（公開一覧に残さないため）。 */
+async function demoHost() {
+  const file = ".demo-session.json";
+  const c = createClient(url, key, { auth: { persistSession: false } });
+  const saved = await readFile(file, "utf8").then(JSON.parse).catch(() => null);
+  const restored = saved ? await c.auth.refreshSession(saved) : null;
+  if (!restored || restored.error) {
+    const { error } = await c.auth.signInAnonymously();
+    if (error) throw error;
+  }
+  const { data } = await c.auth.getSession();
+  await writeFile(file, JSON.stringify({ refresh_token: data.session!.refresh_token }), { mode: 0o600 });
+  for (const r of await rpc<{ id: string; title: string; status: string }[]>(c, "list_my_rooms", {})) {
+    if (r.title === "デモルーム" && r.status !== "game_finished") await rpc(c, "close_room", { p_room_id: r.id });
+  }
   return c;
 }
 async function rpc<T>(c: SupabaseClient, fn: string, args: object): Promise<T> {
@@ -157,7 +175,7 @@ if (args[0] === "--host") {
   let roomId = args[0];
   let hosting: Promise<void> | undefined;
   if (!roomId || roomId === "--auto") {
-    const c = await login();
+    const c = await demoHost();
     const auto = roomId === "--auto";
     roomId = await createRoom(c);
     if (auto) hosting = host(c, roomId);
