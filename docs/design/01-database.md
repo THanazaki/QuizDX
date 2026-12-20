@@ -191,7 +191,7 @@ revoke all on room_questions from anon, authenticated;
 | `show_question` / `start_answering` / `close_answering` / `reveal_result` / `finish_period` / `finish_game` | 司会者 | 状態遷移（[02](02-game-flow.md)） |
 | `submit_answer(room_question_id, selected, client_elapsed_ms)` | 生存中の解答者 | 回答 |
 | `get_room_state(room_id)` | 参加者・公開端末 | 段階に応じた公開情報 |
-| `get_host_state(room_id)` | 司会者 | 問題リスト、回答状況、計測差の大きい回答 |
+| `get_host_state(room_id)` | 司会者 | 問題リスト、参加者ごとの生存・失格・観戦、回答状況、計測差の大きい回答 |
 
 ## 段階ごとに返す値
 `get_room_state` は値を隠すのではなく、**キー自体を返さない**。

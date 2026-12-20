@@ -1,8 +1,8 @@
 import Link from "next/link";
 
-export function Page({ title, back, children }: { title: string; back?: string; children: React.ReactNode }) {
+export function Page({ title, back, wide, children }: { title: string; back?: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6">
+    <main className={`mx-auto flex w-full ${wide ? "max-w-7xl" : "max-w-3xl"} flex-col gap-5 px-4 py-6`}>
       {back && (
         <Link href={back} className="text-sm text-slate-400 hover:text-white">
           ← 戻る

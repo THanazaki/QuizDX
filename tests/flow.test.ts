@@ -233,6 +233,11 @@ describe.concurrent("判定", () => {
     await g.go("start_answering");
     await expect(submit(g.ps[2], id, ["a"], 0)).rejects.toThrow("not_alive");
     expect((await g.view(g.ps[2])).me.standing).toBe("eliminated");
+    const late = await user();
+    await join(late, g.roomId, "途中参加");
+    const standings = async () => Object.fromEntries((await g.state()).participants
+      .map((p: { nickname: string; standing: string }) => [p.nickname, p.standing]));
+    expect(await standings()).toEqual({ p0: "alive", p1: "alive", p2: "eliminated", 途中参加: "spectator" });
     await sleep(100);
     await submit(g.ps[0], id, ["b"], 10);
     await submit(g.ps[1], id, ["a"], 40);
@@ -245,7 +250,8 @@ describe.concurrent("判定", () => {
     await g.go("finish_period");
 
     const s = await round(g, "Q3", [["a", 50], null, ["a", 10]]);
-    expect(summary(s)).toEqual({ champion: "p2", eliminated: { p1: "no_answer" } });
+    expect(summary(s)).toEqual({ champion: "p2", eliminated: { p1: "no_answer", 途中参加: "no_answer" } });
+    expect(await standings()).toEqual({ p0: "alive", p1: "eliminated", p2: "alive", 途中参加: "eliminated" });
     await g.go("finish_period");
     await g.go("finish_game");
     const { final, outcome } = await g.view(g.ps[0]);

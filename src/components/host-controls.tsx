@@ -20,9 +20,33 @@ const STATUS = {
   game_finished: "ゲーム終了",
 } as const;
 
-export function HostControls({ state, refresh }: { state: Clocked<HostState>; refresh: () => Promise<void> }) {
+export type Go = (fn: string, args?: Record<string, unknown>) => Promise<void>;
+
+/** 進行の操作。版番号を付けて呼ぶため、連打しても一度しか進まない。 */
+export function useHostActions(state: HostState, refresh: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const go: Go = async (fn, args = {}) => {
+    setBusy(true);
+    setError("");
+    try {
+      await rpc(fn, { p_room_id: state.room_id, p_expected_version: state.version, ...args });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    await refresh();
+    setBusy(false);
+  };
+  return { busy, error, go };
+}
+
+export function HostControls({ state, refresh, busy, error, go }: {
+  state: Clocked<HostState>;
+  refresh: () => Promise<void>;
+  busy: boolean;
+  error: string;
+  go: Go;
+}) {
   const { status, version, room_id, current, next_period_number: period } = state;
   const answering = status === "answering";
   const deadline = answering && current ? deadlineOf(state, current.deadline_at) : null;
@@ -51,72 +75,61 @@ export function HostControls({ state, refresh }: { state: Clocked<HostState>; re
     };
   }, [closesAt, room_id, version, refresh]);
 
-  async function go(fn: string, args = {}) {
-    setBusy(true);
-    setError("");
-    try {
-      await rpc(fn, { p_room_id: room_id, p_expected_version: version, ...args });
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-    await refresh();
-    setBusy(false);
-  }
-
   const question = state.questions.find((q) => q.id === current?.question_id);
-  const selectable = state.questions.filter((q) => q.period_number === period && !q.presented);
   const gaps = current?.answers.filter((a) => a.timing_gap) ?? [];
   const showQuestion = question && status !== "period_finished" && status !== "game_finished";
+
+  const choosing = status === "waiting" || ((status === "result" || status === "period_finished") && period !== null);
 
   return (
     <section className="card flex flex-col gap-4 border-indigo-500" aria-label="進行">
       <h2 className="text-lg font-bold">進行: <span data-testid="status" className="text-indigo-300">{STATUS[status]}</span></h2>
       <ErrorText>{error}</ErrorText>
-      {showQuestion && <p className="text-lg font-bold">{question.body}</p>}
+      {showQuestion && <p className="text-xl font-bold break-words">{question.body}</p>}
+
+      {/* 次の操作は常に上に置き、結果が長くなっても位置が動かないようにする */}
       {status === "question_preview" && <button className="btn" disabled={busy} onClick={() => go("start_answering")}>回答開始</button>}
       {answering && current && (
         <div className="flex items-end gap-8">
-          <p>残り <strong className="text-4xl tabular-nums">{remaining === null ? "–" : toSeconds(remaining)}</strong> 秒</p>
-          <p>回答 <strong data-testid="answered" className="text-4xl tabular-nums">{current.answers.length}</strong> / {current.alive_count}人</p>
+          <p>残り <strong className="text-6xl tabular-nums">{remaining === null ? "–" : toSeconds(remaining)}</strong> 秒</p>
+          <p>回答 <strong data-testid="answered" className="text-6xl tabular-nums">{current.answers.length}</strong> / {current.alive_count}人</p>
         </div>
       )}
-      {(status === "showing_distribution" || status === "result") && question && current && (
-        <DistributionChart choices={question.choices} distribution={current.distribution} correct={status === "result" ? question.correct_answers : undefined} />
-      )}
       {status === "showing_distribution" && <button className="btn" disabled={busy} onClick={() => go("reveal_result")}>正解発表</button>}
-      {showQuestion && gaps.length > 0 && (
-        <p className="rounded-lg border border-amber-500 px-4 py-2 text-sm text-amber-200">
-          ⚠ 計測の差が大きい回答（通信の遅れでも起こります）:{" "}
-          {gaps.map((a) => `${a.nickname}（端末 ${(a.response_time_ms / 1000).toFixed(2)}秒 / サーバー ${(a.server_elapsed_ms / 1000).toFixed(2)}秒）`).join("、")}
-        </p>
-      )}
-      {status === "result" && state.outcome && <EliminatedList eliminated={state.outcome.eliminated} />}
-      {state.outcome?.period_ended && (
-        <p className="rounded-lg bg-amber-400 px-4 py-2 font-bold text-slate-950">
-          {state.outcome.champion ? `ピリオドチャンピオン: ${state.outcome.champion.nickname}` : "ピリオドチャンピオンなし"}
-        </p>
-      )}
-      {state.final && <RankingTable final={state.final} />}
       {status === "result" && period === null && <button className="btn" disabled={busy} onClick={() => go("finish_period")}>ピリオドを終了</button>}
       {status === "period_finished" && period === null && (
         <button className="btn" disabled={busy} onClick={() => {
           if (confirm("ゲームを終了して、総合結果を発表しますか？ 終了後は再開できません。")) void go("finish_game");
         }}>総合結果を発表</button>
       )}
-      {selectable.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="font-bold">次に出す問題（ピリオド {period}）</h3>
-          {state.participants.length === 0 && <p className="text-sm text-slate-400">参加者が入ると出題できます。</p>}
-          {selectable.map((q) => (
-            <div key={q.id} className="flex items-center justify-between gap-3 rounded-lg bg-slate-900 px-4 py-2">
-              <span>{q.body}{q.is_final_of_period && <span className="ml-2 rounded bg-amber-500 px-2 py-0.5 text-xs whitespace-nowrap text-slate-950">最終問題</span>}</span>
-              <button className="btn-sub shrink-0" aria-label={`出題: ${q.body}`} disabled={busy || state.participants.length === 0} onClick={() => {
-                if (q.is_final_of_period && selectable.length > 1 &&
-                  !confirm(`最終問題を出すと、残りの${selectable.length - 1}問は出題せずにピリオドが終わります。出題しますか？`)) return;
-                void go("show_question", { p_room_question_id: q.id });
-              }}>出題</button>
-            </div>
-          ))}
+      {choosing && (
+        <p className="rounded-lg bg-indigo-950 px-4 py-3 text-indigo-100">
+          {state.participants.length === 0 ? "参加者が入ると出題できます。" : `問題リストから、ピリオド ${period} の次の問題を選んで出題してください。`}
+        </p>
+      )}
+
+      {state.outcome?.period_ended && (
+        <p className="rounded-lg bg-amber-400 px-4 py-2 font-bold break-all text-slate-950">
+          {state.outcome.champion ? `ピリオドチャンピオン: ${state.outcome.champion.nickname}` : "ピリオドチャンピオンなし"}
+        </p>
+      )}
+      {(status === "showing_distribution" || status === "result") && question && current && (
+        <DistributionChart choices={question.choices} distribution={current.distribution} correct={status === "result" ? question.correct_answers : undefined} />
+      )}
+      {status === "result" && state.outcome && (
+        <div className="max-h-48 overflow-y-auto" tabIndex={0} role="region" aria-label="この問題の失格者">
+          <EliminatedList eliminated={state.outcome.eliminated} />
+        </div>
+      )}
+      {showQuestion && gaps.length > 0 && (
+        <p className="rounded-lg border border-amber-500 px-4 py-2 text-sm text-amber-200">
+          ⚠ 計測の差が大きい回答（通信の遅れでも起こります）:{" "}
+          {gaps.map((a) => `${a.nickname}（端末 ${(a.response_time_ms / 1000).toFixed(2)}秒 / サーバー ${(a.server_elapsed_ms / 1000).toFixed(2)}秒）`).join("、")}
+        </p>
+      )}
+      {state.final && (
+        <div className="max-h-[60vh] overflow-y-auto" tabIndex={0} role="region" aria-label="総合順位">
+          <RankingTable final={state.final} />
         </div>
       )}
     </section>
