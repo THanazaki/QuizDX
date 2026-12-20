@@ -53,6 +53,7 @@ export function QuizList() {
         ))}
       </ul>
       <HostRooms />
+      <Link className="btn-sub" href="/host/recover">別の端末のルームを復旧コードで引き継ぐ</Link>
     </>
   );
 }

@@ -82,7 +82,9 @@ test("QR参加からリロード後の復帰、公開端末、復旧コードま
 
   // 復旧コードで別の端末に引き継ぐ
   const backup = await open();
-  await backup.goto("/host/recover");
+  await backup.goto("/host");
+  await expect(backup).toHaveURL(/\/host\/quizzes$/);
+  await backup.getByRole("link", { name: /復旧コードで引き継ぐ/ }).click();
   await backup.getByLabel("ルームID").fill(roomId);
   await backup.getByLabel("復旧コード").fill(code);
   await backup.getByRole("button", { name: "引き継ぐ" }).click();
