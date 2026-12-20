@@ -157,17 +157,15 @@ create table answers (
 
 | テーブル | 直接アクセス | ポリシー |
 |---|---|---|
-| `users` | 参照・追加・更新 | `id = auth.uid()` |
-| `quizzes` | すべて | `owner_id = auth.uid()` |
-| `questions` | すべて | 親クイズの `owner_id = auth.uid()` |
+| `users` | 参照 | `id = auth.uid()` |
+| `quizzes` | 参照・削除 | `owner_id = auth.uid()` |
+| `questions` | 参照 | 親クイズの `owner_id = auth.uid()` |
 | 上記以外 | **すべて禁止** | RLSを有効にしてポリシーを作らず、テーブル権限も剥奪する |
 
 ```sql
 alter table questions enable row level security;
-create policy questions_owner on questions for all to authenticated
+create policy questions_owner on questions for select to authenticated
   using (exists (select 1 from quizzes q
-                 where q.id = quiz_id and q.owner_id = (select auth.uid())))
-  with check (exists (select 1 from quizzes q
                  where q.id = quiz_id and q.owner_id = (select auth.uid())));
 
 -- ルーム関連テーブルの例
@@ -180,6 +178,8 @@ revoke all on room_questions from anon, authenticated;
 
 | 関数 | 実行者 | 内容 |
 |---|---|---|
+| `save_quiz(quiz_id, title, questions)` | クイズの所有者 | 検証し、問題全体を1トランザクションで置き換える。出題順と最終問題は並び順から設定 |
+| `list_my_rooms()` | 全員 | 自分が司会者のルームの一覧 |
 | `create_room(quiz_id, title, is_public)` | クイズの所有者 | 検証、問題の複製、トークンと復旧コードの発行 |
 | `resync_room_questions(room_id)` | 司会者 | `waiting` 中だけ、クイズの編集内容を反映 |
 | `get_host_links(room_id)` | 司会者 | 参加用と公開端末用のトークンを返す |

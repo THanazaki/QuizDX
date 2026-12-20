@@ -132,8 +132,8 @@ UIは「司会者操作端末」「公開端末」「解答者端末」の3つ�
 - **負荷**: 100人が同時に回答しても、回答の欠落や二重登録が起きないことを本番前に負荷試験で確認すること。
 
 ## Environment & Commands
-- 開発コンテナにはNode.jsとDockerが入っていない。最初の実装段階で `.devcontainer/devcontainer.json` に追加すること。
-- 以下のコマンドを `package.json` に用意する: `npm run dev` / `npm run lint` / `npm run test` / `npm run build`
+- 開発コンテナにはNode.jsとDockerが入っている。`npm run db:start` でローカルのSupabaseを起動し、`npx supabase status` に表示される接続先とpublishable keyを `.env.local` に設定する。
+- コマンド: `npm run dev` / `npm run lint` / `npm run test` / `npm run test:e2e` / `npm run build`。テストはローカルのSupabaseに対して実行する。
 - 環境変数は `.env.local` に置き、値を除いた一覧を `.env.example` で管理する。
 
   | 変数 | 用途 | クライアントへの公開 |
