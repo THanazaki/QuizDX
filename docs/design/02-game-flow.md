@@ -36,7 +36,7 @@ stateDiagram-v2
 - `close_answering` は司会者端末が締切後に自動で呼ぶ。端末が落ちていても `submit_answer` がサーバー時刻で締め切るため、公平性は保たれる。復帰した司会者端末が続きを呼ぶ。
 
 ## 判定
-`reveal_result` のトランザクション内で一度だけ実行する（`private.judge_question`。段階2では正誤の確定と、最終問題でのピリオド終了だけを行う）。**先着順**は `response_time_ms`、`received_at`、`id` の順に比較する。
+`reveal_result` のトランザクション内で一度だけ実行する（`private.judge_question`）。**先着順**は `response_time_ms`、`received_at`、`id` の順に比較する。
 
 ```text
 生存者 = このピリオドで失格していない参加者
