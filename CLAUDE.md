@@ -134,6 +134,7 @@ UIは「司会者操作端末」「公開端末」「解答者端末」の3つ�
 ## Environment & Commands
 - 開発コンテナにはNode.jsとDockerが入っている。`npm run db:start` でローカルのSupabaseを起動し、`npx supabase status` に表示される接続先とpublishable keyを `.env.local` に設定する。
 - コマンド: `npm run dev` / `npm run lint` / `npm run test` / `npm run test:e2e` / `npm run test:load`（100人の負荷試験） / `npm run build`。テストはローカルのSupabaseに対して実行する。
+- プロジェクトがWindows側のディスクにある場合、`npm run dev` はファイルの変更を検知しない（`watchOptions.pollIntervalMs` でも反映されないことを確認済み）。画面を変更したら開発サーバーを再起動する。起動中のサーバーはE2Eテストでも使い回されるため、テスト前にも再起動する。
 - 環境変数は `.env.local` に置き、値を除いた一覧を `.env.example` で管理する。
 
   | 変数 | 用途 | クライアントへの公開 |
