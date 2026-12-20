@@ -12,6 +12,7 @@
     "lint": "eslint . && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:load": "node --env-file=.env.local tests/load/run.mts",
     "db:start": "supabase start",
     "db:reset": "supabase db reset"
   },
