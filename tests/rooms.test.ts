@@ -1,43 +1,7 @@
 // ローカルのSupabaseに対して実行する（npm run db:start）
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { beforeAll, describe, expect, it } from "vitest";
-
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
-
-const anon = () => createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-async function user() {
-  const c = anon();
-  const { error } = await c.auth.signInAnonymously();
-  if (error) throw error;
-  return c;
-}
-async function call(c: SupabaseClient, fn: string, args: Record<string, unknown> = {}) {
-  const { data, error } = await c.rpc(fn, args);
-  if (error) throw new Error(error.message);
-  return data;
-}
-const q = (period_number: number, body: string, extra = {}) => ({
-  period_number, body, time_limit_seconds: 20, correct_answers: ["a"],
-  choices: ["a", "b", "c", "d"].map((id) => ({ id, text: `選択肢${id}` })), ...extra,
-});
-const questions = [q(1, "1-1"), q(1, "1-2"), q(2, "2-1")];
-
-async function setup(isPublic = true) {
-  const host = await user();
-  const quizId = await call(host, "save_quiz", { p_quiz_id: null, p_title: "テスト", p_questions: questions });
-  const room = await call(host, "create_room", { p_quiz_id: quizId, p_title: "ルーム", p_is_public: isPublic });
-  const links = await call(host, "get_host_links", { p_room_id: room.room_id });
-  return { host, quizId, roomId: room.room_id as string, code: room.recovery_code as string, links };
-}
-const join = (c: SupabaseClient, roomId: string, nickname: string, token: string | null = null) =>
-  call(c, "join_room", { p_room_id: roomId, p_nickname: nickname, p_token: token });
-
-beforeAll(() => {
-  if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url)) {
-    throw new Error("テストはローカルのSupabaseにだけ実行できます。.env.local を確認してください。");
-  }
-});
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { describe, expect, it } from "vitest";
+import { anon, call, join, q, questions, setup, user } from "./helpers";
 
 describe("クイズ", () => {
   it("出題順と最終問題を自動で設定し、保存し直せる", async () => {
@@ -99,7 +63,7 @@ describe("権限", () => {
     }
     const state = await call(p, "get_room_state", { p_room_id: roomId });
     expect(Object.keys(state).sort()).toEqual(
-      ["me", "participant_count", "room_id", "server_now", "status", "title", "version"]);
+      ["alive_count", "me", "participant_count", "room_id", "server_now", "status", "title", "version"]);
   });
 
   it("公開端末は正しいトークンで登録した場合だけ参加用トークンを受け取る", async () => {
