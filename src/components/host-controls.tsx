@@ -7,6 +7,7 @@ import type { HostState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-room-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
 import { DistributionChart } from "./distribution-chart";
+import { EliminatedList, RankingTable } from "./results";
 import { ErrorText } from "./ui";
 
 const STATUS = {
@@ -89,11 +90,18 @@ export function HostControls({ state, refresh }: { state: Clocked<HostState>; re
           {gaps.map((a) => `${a.nickname}（端末 ${(a.response_time_ms / 1000).toFixed(2)}秒 / サーバー ${(a.server_elapsed_ms / 1000).toFixed(2)}秒）`).join("、")}
         </p>
       )}
+      {status === "result" && state.outcome && <EliminatedList eliminated={state.outcome.eliminated} />}
+      {state.outcome?.period_ended && (
+        <p className="rounded-lg bg-amber-400 px-4 py-2 font-bold text-slate-950">
+          {state.outcome.champion ? `ピリオドチャンピオン: ${state.outcome.champion.nickname}` : "ピリオドチャンピオンなし"}
+        </p>
+      )}
+      {state.final && <RankingTable final={state.final} />}
       {status === "result" && period === null && <button className="btn" disabled={busy} onClick={() => go("finish_period")}>ピリオドを終了</button>}
       {status === "period_finished" && period === null && (
         <button className="btn" disabled={busy} onClick={() => {
-          if (confirm("ゲームを終了しますか？ 終了後は再開できません。")) void go("finish_game");
-        }}>ゲームを終了</button>
+          if (confirm("ゲームを終了して、総合結果を発表しますか？ 終了後は再開できません。")) void go("finish_game");
+        }}>総合結果を発表</button>
       )}
       {selectable.length > 0 && (
         <div className="flex flex-col gap-2">

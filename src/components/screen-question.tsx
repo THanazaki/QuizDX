@@ -3,18 +3,15 @@
 import type { RoomQuestion, RoomState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-room-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
+import { EliminatedList } from "./results";
+import { ScreenPeriodEnd } from "./screen-results";
 import { DistributionChart } from "./distribution-chart";
 
 export function ScreenQuestion({ state, question: q }: { state: Clocked<RoomState>; question: RoomQuestion }) {
   const answering = state.status === "answering";
   const remaining = useRemaining(answering ? deadlineOf(state, q.deadline_at) : null);
   if (state.status === "period_finished") {
-    return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-[4vh] text-center">
-        <h1 className="text-[10vh] font-bold">ピリオド {q.period_number} 終了</h1>
-        <p className="text-[4vh] text-slate-300">次の案内をお待ちください</p>
-      </main>
-    );
+    return <ScreenPeriodEnd period={q.period_number} champion={state.outcome?.champion ?? null} />;
   }
   return (
     <main className="flex min-h-dvh flex-col gap-[3vh] p-[4vh]">
@@ -36,14 +33,24 @@ export function ScreenQuestion({ state, question: q }: { state: Clocked<RoomStat
         </>
       )}
       {q.distribution && q.choices && (
-        <div className="my-auto text-[4.5vh]">
+        <div className={state.status === "result" ? "text-[3vh]" : "my-auto text-[4.5vh]"}>
           <DistributionChart choices={q.choices} distribution={q.distribution} correct={q.correct_answers} />
         </div>
       )}
+      {state.status === "result" && state.outcome && (
+        <div className="reveal my-auto text-[3vh]" style={{ animationDelay: "0.8s" }}>
+          <EliminatedList eliminated={state.outcome.eliminated} limit={state.outcome.eliminated.length > 12 ? 3 : undefined} />
+        </div>
+      )}
       {state.status === "result" && (
-        <footer className="flex items-center justify-between text-[4vh]">
+        <footer className="reveal flex items-center justify-between gap-[2vh] text-[3.5vh]" style={{ animationDelay: "1.6s" }}>
           <span>正解者 <strong>{q.correct_count}</strong> 人 / 回答 {q.answer_count} 人</span>
           {q.is_final_of_period && <strong className="rounded-xl bg-amber-400 px-[3vh] py-[1vh] text-slate-950">この問題がピリオド最終問題でした！</strong>}
+          {state.outcome?.period_ended && !q.is_final_of_period && (
+            <strong className="rounded-xl bg-amber-400 px-[3vh] py-[1vh] text-slate-950">
+              {state.alive_count === 1 ? "生存者が1人になりました！" : "生存者がいなくなりました"}
+            </strong>
+          )}
         </footer>
       )}
     </main>

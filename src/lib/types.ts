@@ -38,6 +38,20 @@ export type RoomQuestion = {
   my_correct?: boolean;
 };
 
+export type EliminationReason = "wrong" | "no_answer" | "slowest";
+
+/** 正解発表の結果。`champion` はピリオドが終了した場合だけ入り、null は「チャンピオンなし」。 */
+export type Outcome = {
+  period_ended: boolean;
+  eliminated: { entry_id: string; nickname: string; reason: EliminationReason }[];
+  champion?: { entry_id: string; nickname: string } | null;
+};
+
+export type FinalResult = {
+  ranking: { entry_id: string; nickname: string; correct_count: number; total_ms: number; rank: number }[];
+  period_champions: { period_number: number; nickname: string | null }[];
+};
+
 export type RoomState = {
   room_id: string;
   title: string;
@@ -48,6 +62,8 @@ export type RoomState = {
   alive_count: number;
   me?: { entry_id: string; nickname: string; standing: "alive" | "eliminated" | "spectator" };
   question?: RoomQuestion;
+  outcome?: Outcome;
+  final?: FinalResult;
   join_token?: string;
 };
 
@@ -59,6 +75,8 @@ export type HostState = {
   server_now: string;
   is_public: boolean;
   next_period_number: number | null;
+  outcome?: Outcome;
+  final?: FinalResult;
   current?: {
     question_id: string;
     deadline_at: string | null;

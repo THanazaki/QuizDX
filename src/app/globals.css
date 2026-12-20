@@ -6,3 +6,13 @@
   .input { @apply w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2.5 text-base text-white placeholder:text-slate-500; }
   .card { @apply rounded-2xl border border-slate-700 bg-slate-800/60 p-5; }
 }
+
+.reveal { animation: reveal 0.6s ease-out both; }
+.pop { animation: pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.confetti { position: absolute; top: -5vh; width: 1.2vh; height: 2.4vh; animation: fall linear infinite both; }
+@keyframes reveal { from { opacity: 0; transform: translateY(1rem); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.3); } }
+@keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .pop { animation: none; }
+}

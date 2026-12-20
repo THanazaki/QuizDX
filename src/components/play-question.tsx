@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { errorMessage, isRejected } from "@/lib/errors";
 import { rpc } from "@/lib/supabase/client";
-import type { RoomQuestion, RoomState } from "@/lib/types";
+import type { FinalResult, RoomQuestion, RoomState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-room-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
+import { REASON } from "./results";
 import { ErrorText } from "./ui";
 
 type Props = {
@@ -31,14 +32,17 @@ export function PlayQuestion({ state, question: q, me, reloaded, refresh }: Prop
         <span data-testid="standing" className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${color}`}>{label}</span>
       </header>
       {state.status === "period_finished" ? (
-        <p className="my-auto text-center text-2xl font-bold">ピリオド {q.period_number} 終了</p>
+        <div className="my-auto flex flex-col gap-5 text-center">
+          <p className="text-2xl font-bold">ピリオド {q.period_number} 終了</p>
+          <ChampionLine outcome={state.outcome} me={me} />
+        </div>
       ) : (
         <>
           <p className="text-sm text-slate-400">ピリオド {q.period_number}・第{q.number}問</p>
           <h1 className="text-xl font-bold break-words">{q.body}</h1>
           {state.status === "question_preview" && <p className="my-auto text-center text-lg text-slate-300">まもなく回答開始です</p>}
           {state.status === "answering" && <AnswerPanel state={state} question={q} canAnswer={me.standing === "alive"} reloaded={reloaded} refresh={refresh} />}
-          {(state.status === "showing_distribution" || state.status === "result") && <Outcome state={state} question={q} alive={me.standing !== "spectator"} />}
+          {(state.status === "showing_distribution" || state.status === "result") && <Outcome state={state} question={q} me={me} />}
         </>
       )}
     </main>
@@ -119,17 +123,31 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
   );
 }
 
-function Outcome({ state, question: q, alive }: { state: RoomState; question: RoomQuestion; alive: boolean }) {
+function ChampionLine({ outcome, me }: Pick<RoomState, "outcome"> & Pick<Props, "me">) {
+  if (!outcome?.period_ended) return null;
+  if (!outcome.champion) return <p className="text-lg font-bold">チャンピオンなし</p>;
+  if (outcome.champion.entry_id === me.entry_id) {
+    return <p data-testid="champion" className="reveal rounded-2xl bg-amber-400 px-4 py-5 text-2xl font-bold text-slate-950">👑 あなたがピリオドチャンピオンです！</p>;
+  }
+  return <p data-testid="champion" className="text-lg">ピリオドチャンピオン: <strong className="break-all text-amber-300">{outcome.champion.nickname}</strong></p>;
+}
+
+function Outcome({ state, question: q, me }: { state: RoomState; question: RoomQuestion; me: Props["me"] }) {
   const text = (ids?: string[]) => q.choices?.filter((c) => ids?.includes(c.id)).map((c) => c.text).join("、");
   const revealed = state.status === "result";
+  const eliminated = state.outcome?.eliminated.find((e) => e.entry_id === me.entry_id);
+  // 前の問題までに失格した人と途中参加の人は、この問題には参加していない
+  const played = me.standing === "alive" || Boolean(eliminated);
   return (
     <div className="my-auto flex flex-col gap-4 text-center">
-      {alive && revealed && (
-        <p data-testid="outcome" className={`rounded-2xl py-6 text-4xl font-bold ${q.my_correct ? "bg-emerald-600" : "bg-rose-800"}`}>
-          {q.my_correct ? "○ 正解" : q.my_answer ? "× 不正解" : "未回答"}
-        </p>
+      {played && revealed && (
+        <div data-testid="outcome" className={`reveal rounded-2xl px-4 py-6 ${eliminated ? "bg-rose-800" : "bg-emerald-700"}`}>
+          <p className="text-4xl font-bold">{q.my_correct ? "○ 正解" : q.my_answer ? "× 不正解" : "未回答"}</p>
+          <p className="mt-3 text-lg font-bold">{eliminated ? `失格（${REASON[eliminated.reason]}）` : "生き残りました！"}</p>
+        </div>
       )}
-      {alive && (
+      {!played && <p className="text-lg text-slate-300">観戦中です</p>}
+      {played && (
         <p>
           あなたの回答: <strong>{text(q.my_answer?.selected) || "なし"}</strong>
           {q.my_answer && `（${(q.my_answer.response_time_ms / 1000).toFixed(2)}秒）`}
@@ -137,6 +155,24 @@ function Outcome({ state, question: q, alive }: { state: RoomState; question: Ro
       )}
       {revealed ? <p>正解: <strong className="text-emerald-300">{text(q.correct_answers)}</strong></p> : <p className="text-lg">正解発表をお待ちください</p>}
       {q.is_final_of_period && <p className="font-bold text-amber-300">ピリオド最終問題でした！</p>}
+      <ChampionLine outcome={state.outcome} me={me} />
     </div>
+  );
+}
+
+export function PlayFinal({ final, me }: { final: FinalResult; me: Props["me"] }) {
+  const mine = final.ranking.find((r) => r.entry_id === me.entry_id);
+  const winners = final.ranking.filter((r) => r.rank === 1);
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center gap-6 p-6 text-center">
+      <h1 className="text-xl font-bold">総合結果</h1>
+      {mine?.rank === 1 && <p className="reveal w-full rounded-2xl bg-amber-400 px-4 py-6 text-3xl font-bold text-slate-950">🏆 {winners.length > 1 ? "同時優勝" : "総合優勝"}！</p>}
+      <div className="card w-full">
+        <p className="break-all">{me.nickname}</p>
+        <p data-testid="my-rank" className="text-5xl font-bold">{mine ? `${mine.rank}位` : "順位なし"}</p>
+        <p className="mt-2 text-slate-300">{mine ? `正解 ${mine.correct_count}問・合計 ${(mine.total_ms / 1000).toFixed(2)}秒` : "正解が1問以上の人が順位の対象です"}</p>
+      </div>
+      <p>総合優勝: <strong className="break-all text-amber-300">{winners.map((w) => w.nickname).join("、") || "なし"}</strong></p>
+    </main>
   );
 }

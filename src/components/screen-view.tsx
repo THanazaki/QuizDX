@@ -5,6 +5,7 @@ import { errorMessage } from "@/lib/errors";
 import { ensureSession, rpc } from "@/lib/supabase/client";
 import type { RoomState } from "@/lib/types";
 import { useRoomState } from "@/lib/use-room-state";
+import { ScreenFinal } from "./screen-results";
 import { ScreenQuestion } from "./screen-question";
 import { JoinQr } from "./join-qr";
 import { ErrorText, Loading, Page, Reconnecting } from "./ui";
@@ -41,17 +42,16 @@ export function ScreenView({ roomId, token }: { roomId: string; token: string | 
   }
   if (!state) return <Loading />;
   if (state.question) return <><Reconnecting show={!online} /><ScreenQuestion state={state} question={state.question} /></>;
+  if (state.final) return <><Reconnecting show={!online} /><ScreenFinal title={state.title} final={state.final} /></>;
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-[3vh] p-[3vh] text-center">
       <Reconnecting show={!online} />
       <h1 className="text-[6vh] leading-tight font-bold break-all">{state.title}</h1>
-      {state.status === "waiting" && state.join_token ? (
+      {state.join_token && (
         <>
           <JoinQr roomId={roomId} token={state.join_token} className="h-[55vh] rounded-2xl" />
           <p className="text-[4vh]">スマートフォンのカメラで読み取って参加</p>
         </>
-      ) : (
-        <p className="text-[5vh]">終了しました</p>
       )}
       <p className="text-[4vh]">参加者 <strong data-testid="participant-count">{state.participant_count}</strong> 人</p>
     </main>
