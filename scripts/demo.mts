@@ -2,6 +2,7 @@
 //   npm run demo               デモ用のクイズとルームを作り、司会者用の復旧コードを表示する
 //   npm run demo -- <ルームID>  既存の公開ルームに参加する
 //   npm run demo -- --auto     ルームを作り、司会も自動で進める
+//   PLAYERS=100 npm run demo   ボットの人数を変える（初期値12、最大100）
 //   npm run demo -- --host <ルームID> <復旧コード>  ボットは増やさず、既存のルームの司会だけを自動で進める
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -9,7 +10,13 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
 if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url)) throw new Error("ローカルのSupabaseでだけ実行できます。");
 
-const NAMES = ["たろう", "はなこ", "じろう", "さくら", "けんた", "みゆき", "だいすけ", "あかり", "ゆうと", "ひなた", "りく", "こころ"];
+const BASE_NAMES = (
+  "たろう はなこ じろう さくら けんた みゆき だいすけ あかり ゆうと ひなた りく こころ そうた めい はると ゆい みなと りん あおい つむぎ " +
+  "かいと さな ゆうき ももか しょうた えま たくみ かほ りょう なつき まさと ちひろ こうた みお しんじ まゆ ひろし のぞみ てつや かおり " +
+  "ごろう すみれ あきら しおり まこと ゆかり つばさ みさき いつき れな"
+).split(" ");
+const PLAYERS = Math.min(100, Math.max(1, Number(process.env.PLAYERS) || 12));
+const NAMES = Array.from({ length: PLAYERS }, (_, i) => BASE_NAMES[i % BASE_NAMES.length] + (i < BASE_NAMES.length ? "" : "2"));
 // [ピリオド, 問題文, 選択肢, 正解の位置]
 const QUIZ: [number, string, string[], number][] = [
   [1, "日本で一番高い山は？", ["北岳", "富士山", "槍ヶ岳", "立山"], 1],
@@ -32,6 +39,11 @@ async function rpc<T>(c: SupabaseClient, fn: string, args: object): Promise<T> {
   return data as T;
 }
 
+async function printScreen(c: SupabaseClient, roomId: string) {
+  const { screen_token } = await rpc<{ screen_token: string }>(c, "get_host_links", { p_room_id: roomId });
+  console.log(`公開端末: http://localhost:3000/rooms/${roomId}/screen?token=${screen_token}`);
+}
+
 async function createRoom(c: SupabaseClient) {
   const quizId = await rpc<string>(c, "save_quiz", {
     p_quiz_id: null, p_title: "デモクイズ",
@@ -44,6 +56,7 @@ async function createRoom(c: SupabaseClient) {
   console.log(`ルームID:   ${r.room_id}\n復旧コード: ${r.recovery_code.match(/.{4}/g)!.join("-")}`);
   console.log("http://localhost:3000/host/recover で入力すると、司会者になれます。");
   console.log(`http://localhost:3000/player?room=${r.room_id} を開くと、「player」として参加できます。`);
+  await printScreen(c, r.room_id);
   return r.room_id;
 }
 
@@ -54,12 +67,13 @@ type State = {
 };
 
 async function play(name: string, roomId: string) {
+  await sleep(Math.random() * PLAYERS * 50); // サインインと参加の集中を避ける
   const c = await login();
   await rpc(c, "join_room", { p_room_id: roomId, p_nickname: name });
   console.log(`参加: ${name}`);
   let done = "";
   for (;;) {
-    await sleep(500 + Math.random() * 300);
+    await sleep(500 + Math.random() * (300 + PLAYERS * 7));
     const s = await rpc<State>(c, "get_room_state", { p_room_id: roomId }).catch(() => null);
     if (s?.status === "game_finished") return;
     const q = s?.question;
@@ -91,8 +105,6 @@ type HostState = {
 
 /** 司会を自動で進める。途中で別のブラウザが復旧コードで引き継いだら、そこで止まる。 */
 async function autoHost(c: SupabaseClient, roomId: string) {
-  const links = await rpc<{ screen_token: string }>(c, "get_host_links", { p_room_id: roomId });
-  console.log(`公開端末: http://localhost:3000/rooms/${roomId}/screen?token=${links.screen_token}`);
   console.log("30秒後に開始します。");
   await sleep(30000);
   for (;;) {
@@ -133,6 +145,7 @@ if (args[0] === "--host") {
   const r = await rpc<{ ok: boolean; error?: string; recovery_code?: string }>(c, "claim_host", { p_room_id: id, p_code: code });
   if (!r.ok) throw new Error(`引き継げませんでした: ${r.error}`);
   console.log(`ルームID:   ${id}\n新しい復旧コード: ${r.recovery_code!.match(/.{4}/g)!.join("-")}`);
+  await printScreen(c, id);
   await host(c, id);
 } else {
   let roomId = args[0];
