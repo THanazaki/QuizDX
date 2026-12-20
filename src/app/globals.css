@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+@layer components {
+  .btn { @apply inline-flex min-h-12 items-center justify-center rounded-xl bg-indigo-600 px-5 py-2 font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-sub { @apply inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-600 px-4 py-1.5 text-sm text-slate-100 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50; }
+  .input { @apply w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2.5 text-base text-white placeholder:text-slate-500; }
+  .card { @apply rounded-2xl border border-slate-700 bg-slate-800/60 p-5; }
+}
