@@ -1,22 +1,15 @@
-// For format details, see https://aka.ms/devcontainer.json. For config options, see the
-// README at: https://github.com/devcontainers/templates/tree/main/src/ubuntu
 {
-	"name": "Ubuntu",
-	// Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-	"image": "mcr.microsoft.com/devcontainers/base:resolute"
-
-	// Features to add to the dev container. More info: https://containers.dev/features.
-	// "features": {},
-
-	// Use 'forwardPorts' to make a list of ports inside the container available locally.
-	// "forwardPorts": [],
-
-	// Use 'postCreateCommand' to run commands after the container is created.
-	// "postCreateCommand": "uname -a",
-
-	// Configure tool-specific properties.
-	// "customizations": {},
-
-	// Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
-	// "remoteUser": "root"
+	"name": "QuizDX",
+	"image": "mcr.microsoft.com/devcontainers/base:resolute",
+	"features": {
+		"ghcr.io/devcontainers/features/node:2": { "version": "24" },
+		// ローカルのSupabase（npx supabase start）で使う
+		"ghcr.io/devcontainers/features/docker-in-docker:4": {}
+	},
+	// Windows側のディスクは小さなファイルの読み書きが遅いため、node_modulesはボリュームに置く
+	"mounts": [
+		"source=quizdx-node_modules,target=${containerWorkspaceFolder}/node_modules,type=volume"
+	],
+	"forwardPorts": [3000, 54321, 54323],
+	"postCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder} && sudo chown vscode node_modules && npm ci && npx playwright install --with-deps chromium"
 }
