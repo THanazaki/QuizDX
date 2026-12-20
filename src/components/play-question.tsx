@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { answerText, choiceLabel, orderLabel } from "@/lib/choices";
 import { errorMessage, isRejected } from "@/lib/errors";
 import { rpc } from "@/lib/supabase/client";
 import type { FinalResult, RoomQuestion, RoomState } from "@/lib/types";
@@ -53,6 +54,7 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
   const shownAt = useRef<number | null>(null);
   const tapped = useRef(false);
   const [picked, setPicked] = useState<string[] | null>(null);
+  const [order, setOrder] = useState<string[]>([]); // 並べ替えで、送信前に選んだ順番
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const deadline = deadlineOf(state, q.deadline_at);
@@ -69,18 +71,18 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
     return () => cancelAnimationFrame(frame);
   }, [reloaded]);
 
-  async function answer(choiceId: string) {
+  async function answer(choiceIds: string[]) {
     const now = performance.now();
     if (tapped.current || deadline === null || now >= deadline) return;
     tapped.current = true;
     const elapsed = shownAt.current === null ? null : Math.round(now - shownAt.current);
-    setPicked([choiceId]);
+    setPicked(choiceIds);
     setError("");
     const giveUp = deadline + (q.grace_ms ?? 0);
     for (;;) {
       try {
         const r = await rpc<{ selected: string[] }>("submit_answer", {
-          p_room_question_id: q.id, p_selected: [choiceId], p_client_elapsed_ms: elapsed,
+          p_room_question_id: q.id, p_selected: choiceIds, p_client_elapsed_ms: elapsed,
         });
         setPicked(r.selected);
         setSaved(true);
@@ -101,23 +103,38 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
   const selected = q.my_answer?.selected ?? picked;
   const done = saved || Boolean(q.my_answer);
   const closed = remaining !== null && remaining <= 0;
+  const ordering = q.kind === "order";
+  const locked = !canAnswer || Boolean(selected) || closed;
+  const tap = (id: string) => {
+    if (!ordering) return void answer([id]);
+    setOrder((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
+  };
   return (
     <>
       <p role="timer" className="text-center text-5xl font-bold tabular-nums">{remaining === null ? "" : closed ? "締切" : toSeconds(remaining)}</p>
+      {ordering && <p className="text-center font-bold text-amber-300">正しい順番にタップしてください</p>}
       <div className="flex flex-col gap-3">
         {q.choices?.map((c, i) => {
-          const mine = selected?.includes(c.id);
+          const shown = selected ?? (ordering ? order : []);
+          const mine = shown.includes(c.id);
           return (
-            <button key={c.id} disabled={!canAnswer || Boolean(selected) || closed} aria-pressed={Boolean(mine)} onClick={() => answer(c.id)}
+            <button key={c.id} disabled={locked} aria-pressed={mine} onClick={() => tap(c.id)}
               className={`min-h-18 touch-manipulation rounded-2xl border-2 px-5 py-3 text-left text-lg font-bold break-all ${mine ? "border-white bg-indigo-600" : "border-slate-600 bg-slate-800 active:bg-indigo-700 disabled:opacity-50"}`}>
-              {i + 1}. {c.text}
+              {choiceLabel(q.kind, i)}. {c.text}
+              {ordering && mine && <span className="float-right rounded-full bg-white px-3 text-slate-950">{shown.indexOf(c.id) + 1}番目</span>}
             </button>
           );
         })}
       </div>
+      {ordering && (
+        <>
+          <p className="min-h-6 text-center text-lg font-bold">{orderLabel(q.choices ?? [], selected ?? order)}</p>
+          <button className="btn" disabled={locked || order.length !== q.choices?.length} onClick={() => answer(order)}>この順番で回答する</button>
+        </>
+      )}
       <ErrorText>{error}</ErrorText>
       <p role="status" className="text-center text-slate-300">
-        {!canAnswer ? "この問題には回答できません" : done ? "回答を受け付けました" : selected ? "送信中…" : closed ? "受付を終了しました" : "タップした時点で確定します"}
+        {!canAnswer ? "この問題には回答できません" : done ? "回答を受け付けました" : selected ? "送信中…" : closed ? "受付を終了しました" : ordering ? "もう一度タップすると取り消せます" : "タップした時点で確定します"}
       </p>
     </>
   );
@@ -133,7 +150,7 @@ function ChampionLine({ outcome, me }: Pick<RoomState, "outcome"> & Pick<Props, 
 }
 
 function Outcome({ state, question: q, me }: { state: RoomState; question: RoomQuestion; me: Props["me"] }) {
-  const text = (ids?: string[]) => q.choices?.filter((c) => ids?.includes(c.id)).map((c) => c.text).join("、");
+  const text = (ids?: string[]) => answerText(q.kind, q.choices, ids);
   const revealed = state.status === "result";
   const eliminated = state.outcome?.eliminated.find((e) => e.entry_id === me.entry_id);
   // 前の問題までに失格した人と途中参加の人は、この問題には参加していない

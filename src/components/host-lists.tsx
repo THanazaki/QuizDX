@@ -33,6 +33,7 @@ export function QuestionList({ state, busy, go, children }: {
                       <p className="break-words">{q.order_in_period}. {q.body}</p>
                       <p className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
                         {q.time_limit_seconds}秒
+                        {q.kind === "order" && <span className="rounded bg-indigo-700 px-2 text-xs text-white">並べ替え</span>}
                         {q.is_final_of_period && <span className="rounded bg-amber-500 px-2 text-xs text-slate-950">最終問題</span>}
                         {q.presented && <span>{live && q.id === current?.question_id ? "出題中" : "出題済み"}</span>}
                       </p>

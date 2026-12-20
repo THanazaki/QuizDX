@@ -46,7 +46,7 @@ describe.concurrent("進行", () => {
     expect(await keys(g.ps[0])).toEqual(base);
 
     await g.go("start_answering");
-    const answering = [...base, "choices", "deadline_at", "grace_ms", "time_limit_seconds"].sort();
+    const answering = [...base, "kind", "choices", "deadline_at", "grace_ms", "time_limit_seconds"].sort();
     expect(await keys(g.ps[0])).toEqual(answering);
     const reply = await submit(g.ps[0], id, ["a"], 0);
     expect(Object.keys(reply).sort()).toEqual(["response_time_ms", "selected"]);
@@ -274,5 +274,37 @@ describe.concurrent("判定", () => {
     await round(g, "Q1", [["b", 10], null]);
     await g.go("finish_period");
     expect((await g.go("finish_game")).final).toEqual({ ranking: [], period_champions: [{ period_number: 1, nickname: null }] });
+  });
+});
+
+describe.concurrent("並べ替えクイズ", () => {
+  const order = (body: string) =>
+    short(1, body, { kind: "order", correct_answers: ["c", "a", "d", "b"] });
+
+  it("順番がすべて一致した最初の解答者がチャンピオンになり、分布は順番ごとに数える", async () => {
+    const g = await game([order("並べ替え")], 3);
+    const id = await g.show("並べ替え");
+    await g.go("start_answering");
+    await expect(submit(g.ps[0], id, ["c"], 0)).rejects.toThrow("invalid_answer");
+    await submit(g.ps[0], id, ["a", "b", "c", "d"], 0); // 選択肢は同じでも順番が違う
+    await submit(g.ps[1], id, ["c", "a", "d", "b"], 20);
+    await submit(g.ps[2], id, ["c", "a", "d", "b"], 10);
+    await g.closeAfterDeadline();
+    expect((await g.view(g.ps[0])).question).not.toHaveProperty("correct_answers");
+    await g.go("reveal_result");
+    const views = await Promise.all(g.ps.map(g.view));
+    expect(views.map((v) => v.question.my_correct)).toEqual([false, true, true]);
+    expect(views[0].outcome.champion.nickname).toBe("p2");
+    expect(views[0].question.distribution).toEqual([
+      { order: ["c", "a", "d", "b"], count: 2 }, { order: ["a", "b", "c", "d"], count: 1 },
+    ]);
+  });
+
+  it.each([
+    ["ピリオドの最後でない", [order("x"), short(1, "y")], "order_not_last"],
+    ["正解に順番の抜けがある", [short(1, "x", { kind: "order", correct_answers: ["a"] })], "invalid_question"],
+    ["種類が不明", [short(1, "x", { kind: "other" })], "invalid_question"],
+  ])("保存を拒否する: %s", async (_, questions, code) => {
+    await expect(call(players[0], "save_quiz", { p_quiz_id: null, p_title: "t", p_questions: questions })).rejects.toThrow(code);
   });
 });

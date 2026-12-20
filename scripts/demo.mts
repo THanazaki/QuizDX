@@ -17,11 +17,12 @@ const BASE_NAMES = (
 ).split(" ");
 const PLAYERS = Math.min(100, Math.max(1, Number(process.env.PLAYERS) || 12));
 const NAMES = Array.from({ length: PLAYERS }, (_, i) => BASE_NAMES[i % BASE_NAMES.length] + (i < BASE_NAMES.length ? "" : "2"));
-// [ピリオド, 問題文, 選択肢, 正解の位置]
-const QUIZ: [number, string, string[], number][] = [
+// [ピリオド, 問題文, 選択肢, 正解の位置（並べ替えは正しい順番の位置の配列）]
+const QUIZ: [number, string, string[], number | number[]][] = [
   [1, "日本で一番高い山は？", ["北岳", "富士山", "槍ヶ岳", "立山"], 1],
   [1, "日本で一番大きい湖は？", ["琵琶湖", "霞ヶ浦", "サロマ湖", "猪苗代湖"], 0],
   [1, "都道府県の数は？", ["45", "46", "47", "48"], 2],
+  [1, "北から順に並べてください", ["大阪", "札幌", "那覇", "仙台"], [1, 3, 0, 2]],
   [2, "太陽系で一番大きい惑星は？", ["土星", "地球", "海王星", "木星"], 3],
   [2, "水の化学式は？", ["CO2", "H2O", "O2", "NaCl"], 1],
 ];
@@ -48,7 +49,10 @@ async function createRoom(c: SupabaseClient) {
   const quizId = await rpc<string>(c, "save_quiz", {
     p_quiz_id: null, p_title: "デモクイズ",
     p_questions: QUIZ.map(([period_number, body, texts, correct]) => ({
-      period_number, body, time_limit_seconds: 10, correct_answers: ["abcd"[correct]],
+      period_number, body,
+      ...(Array.isArray(correct)
+        ? { kind: "order", time_limit_seconds: 15, correct_answers: correct.map((i) => "abcd"[i]) }
+        : { time_limit_seconds: 10, correct_answers: ["abcd"[correct]] }),
       choices: texts.map((text, i) => ({ id: "abcd"[i], text })),
     })),
   });
@@ -63,7 +67,7 @@ async function createRoom(c: SupabaseClient) {
 type State = {
   status: string;
   me: { standing: string };
-  question?: { id: string; body: string; choices?: { id: string }[]; my_answer?: object };
+  question?: { id: string; body: string; kind: string; choices?: { id: string }[]; my_answer?: object };
 };
 
 async function play(name: string, roomId: string) {
@@ -86,8 +90,10 @@ async function play(name: string, roomId: string) {
     }
     await sleep(1000 + Math.random() * 8000);
     const known = QUIZ.find(([, body]) => body === q.body);
-    const pick = known && Math.random() < 0.8 ? "abcd"[known[3]] : q.choices[Math.floor(Math.random() * q.choices.length)].id;
-    await rpc(c, "submit_answer", { p_room_question_id: q.id, p_selected: [pick], p_client_elapsed_ms: Math.round(performance.now() - shown) })
+    const right = known && Math.random() < 0.8 ? [known[3]].flat().map((i) => "abcd"[i]) : null;
+    const shuffled = q.choices.map((x) => x.id).sort(() => Math.random() - 0.5);
+    const pick = right ?? (q.kind === "order" ? shuffled : shuffled.slice(0, 1));
+    await rpc(c, "submit_answer", { p_room_question_id: q.id, p_selected: pick, p_client_elapsed_ms: Math.round(performance.now() - shown) })
       .then(() => console.log(`${name}: 回答しました`), (e) => console.log(`${name}: ${e.message}`));
   }
 }

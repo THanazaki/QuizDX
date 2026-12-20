@@ -47,6 +47,7 @@ create table questions (
   period_number int not null check (period_number >= 1),
   order_in_period int not null check (order_in_period >= 1),
   body text not null,
+  kind text not null default 'choice', -- choice | order（並べ替え。room_questions にも持つ）
   choices jsonb not null,          -- [{"id":"a","text":"東京"}, ...]
   correct_answers jsonb not null,  -- ["a"]
   time_limit_seconds int not null check (time_limit_seconds between 1 and 300),
@@ -150,6 +151,7 @@ create table answers (
 クイズの形式は保存時とルーム作成時に検証する。
 - 選択肢は2〜6個で、`id` が重複しない（初期画面では4択・単一正解に固定）
 - `correct_answers` は1個以上で、すべて `choices` に存在する
+- `order`（並べ替え）はピリオドの最後の問題だけ。`correct_answers` と `selected` は全選択肢を順番に並べた配列で、順番まで一致すれば正解
 - ピリオド番号は1から連続し、各ピリオドの最後の問題だけが最終問題である
 
 ## RLSとテーブル権限

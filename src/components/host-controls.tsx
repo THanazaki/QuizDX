@@ -114,7 +114,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
         </p>
       )}
       {(status === "showing_distribution" || status === "result") && question && current && (
-        <DistributionChart choices={question.choices} distribution={current.distribution} correct={status === "result" ? question.correct_answers : undefined} />
+        <DistributionChart kind={question.kind} choices={question.choices} distribution={current.distribution} correct={status === "result" ? question.correct_answers : undefined} />
       )}
       {status === "result" && state.outcome && (
         <div className="max-h-48 overflow-y-auto" tabIndex={0} role="region" aria-label="この問題の失格者">

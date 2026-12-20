@@ -1,5 +1,6 @@
 "use client";
 
+import { choiceLabel } from "@/lib/choices";
 import type { RoomQuestion, RoomState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-room-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
@@ -27,14 +28,15 @@ export function ScreenQuestion({ state, question: q }: { state: Clocked<RoomStat
           <p role="timer" className={`text-center text-[18vh] leading-none font-bold tabular-nums ${remaining !== null && remaining <= 5000 ? "text-amber-400" : ""}`}>
             {remaining === null ? "" : remaining > 0 ? toSeconds(remaining) : "締切"}
           </p>
+          {q.kind === "order" && <p className="mt-auto text-center text-[4vh] font-bold text-amber-300">正しい順番に並べ替えてください</p>}
           <ol className="mt-auto grid grid-cols-2 gap-[2vh] text-[4vh]">
-            {q.choices?.map((c, i) => <li key={c.id} className="rounded-2xl bg-slate-800 px-[3vh] py-[2vh] break-all">{i + 1}. {c.text}</li>)}
+            {q.choices?.map((c, i) => <li key={c.id} className="rounded-2xl bg-slate-800 px-[3vh] py-[2vh] break-all">{choiceLabel(q.kind, i)}. {c.text}</li>)}
           </ol>
         </>
       )}
       {q.distribution && q.choices && (
         <div className={state.status === "result" ? "text-[3vh]" : "my-auto text-[4.5vh]"}>
-          <DistributionChart choices={q.choices} distribution={q.distribution} correct={q.correct_answers} />
+          <DistributionChart kind={q.kind} choices={q.choices} distribution={q.distribution} correct={q.correct_answers} />
         </div>
       )}
       {state.status === "result" && state.outcome && (

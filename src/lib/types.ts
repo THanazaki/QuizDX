@@ -9,15 +9,20 @@ export type RoomStatus =
 
 export type Choice = { id: string; text: string };
 
+export type QuestionKind = "choice" | "order";
+
 export type QuestionInput = {
   period_number: number;
+  /** order は並べ替え。correct_answers は正しい順番になる。 */
+  kind: QuestionKind;
   body: string;
   choices: Choice[];
   correct_answers: string[];
   time_limit_seconds: number;
 };
 
-export type Distribution = { choice_id: string; count: number }[];
+/** 4択は choice_id ごと、並べ替えは order（回答された順番）ごとの人数。 */
+export type Distribution = { choice_id?: string; order?: string[]; count: number }[];
 
 /** 段階に応じて公開された値だけが入る。 */
 export type RoomQuestion = {
@@ -25,6 +30,7 @@ export type RoomQuestion = {
   body: string;
   period_number: number;
   number: number;
+  kind?: QuestionKind;
   choices?: Choice[];
   time_limit_seconds?: number;
   deadline_at?: string;

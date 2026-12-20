@@ -1,11 +1,46 @@
-import type { Choice, Distribution } from "@/lib/types";
+import { choiceLabel, orderLabel } from "@/lib/choices";
+import type { Choice, Distribution, QuestionKind } from "@/lib/types";
 
-/** 選択肢ごとの人数。値を直接表示するため凡例は不要。正解の発表後は色と文字の両方で示す。 */
-export function DistributionChart({ choices, distribution, correct }: {
+type Props = {
+  kind?: QuestionKind;
   choices: Choice[];
   distribution: Distribution;
   correct?: string[];
-}) {
+};
+
+export function DistributionChart(props: Props) {
+  return props.kind === "order" ? <OrderDistribution {...props} /> : <ChoiceDistribution {...props} />;
+}
+
+/** 並べ替えは、多かった順番を上位から表示する。 */
+function OrderDistribution({ choices, distribution, correct }: Props) {
+  const key = correct?.join();
+  const count = distribution.find((d) => d.order?.join() === key)?.count ?? 0;
+  return (
+    <div className="flex w-full flex-col gap-[0.6em]">
+      <ul className="flex flex-wrap gap-x-[1.5em] gap-y-[0.2em]" aria-label="選択肢">
+        {choices.map((c, i) => <li key={c.id} className="break-all">{choiceLabel("order", i)}. {c.text}</li>)}
+      </ul>
+      {correct && (
+        <p data-testid="correct-order" className="font-bold text-emerald-300">
+          ✓ 正解 {orderLabel(choices, correct)}（{count}人）
+        </p>
+      )}
+      <ul className="flex flex-col gap-[0.3em]" aria-label="回答された順番ごとの人数">
+        {distribution.slice(0, 3).map((d) => (
+          <li key={d.order!.join()} className={`flex justify-between gap-[1em] ${correct && d.order!.join() !== key ? "text-slate-400" : "text-white"}`}>
+            <span>{orderLabel(choices, d.order!)}</span>
+            <strong className="tabular-nums">{d.count}人</strong>
+          </li>
+        ))}
+      </ul>
+      {distribution.length > 3 && <p className="text-slate-400">ほか {distribution.length - 3}通り</p>}
+    </div>
+  );
+}
+
+/** 選択肢ごとの人数。値を直接表示するため凡例は不要。正解の発表後は色と文字の両方で示す。 */
+function ChoiceDistribution({ choices, distribution, correct }: Props) {
   const max = Math.max(1, ...distribution.map((d) => d.count));
   return (
     <ul className="flex w-full flex-col gap-[0.6em]" aria-label="選択肢ごとの回答人数">
