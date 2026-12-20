@@ -57,12 +57,15 @@ describe.concurrent("進行", () => {
     await g.closeAfterDeadline();
     const distribution = [...answering, "my_answer", "answer_count", "distribution"].sort();
     expect(await keys(g.ps[0])).toEqual(distribution);
+    expect(await g.view(g.ps[0])).not.toHaveProperty("outcome");
+    expect((await g.view(g.ps[0])).alive_count).toBe(2);
 
     await g.go("reveal_result");
     const views = await Promise.all(g.ps.map(g.view));
     expect(Object.keys(views[0].question).sort()).toEqual(
       [...distribution, "correct_answers", "correct_count", "is_final_of_period", "my_correct"].sort());
     expect(views.map((v) => v.question.my_correct)).toEqual([true, false]);
+    expect(views[0]).not.toHaveProperty("final");
     expect(views[0].question.distribution.map((d: { count: number }) => d.count)).toEqual([1, 1, 0, 0]);
     expect(views[0].question).toMatchObject({ is_final_of_period: false, correct_answers: ["a"], correct_count: 1 });
   });
@@ -177,5 +180,93 @@ describe.concurrent("回答", () => {
     await g.go("reveal_result");
     const views = await Promise.all(g.ps.map(g.view));
     expect(views.map((v) => v.question.my_correct)).toEqual([true, false, false]);
+  });
+});
+
+type Game = Awaited<ReturnType<typeof game>>;
+type Answer = [choice: string, ms: number] | null;
+
+/** 1問を出題から正解発表まで進める。回答は並び順にサーバーへ届く。 */
+async function round(g: Game, body: string, answers: Answer[]) {
+  const id = await g.show(body);
+  await g.go("start_answering");
+  await sleep(100);
+  for (const [i, a] of answers.entries()) if (a) await submit(g.ps[i], id, [a[0]], a[1]);
+  await g.closeAfterDeadline();
+  return g.go("reveal_result");
+}
+const summary = (s: { outcome: { eliminated: { nickname: string; reason: string }[]; champion?: { nickname: string } | null } }) => ({
+  eliminated: Object.fromEntries(s.outcome.eliminated.map((e) => [e.nickname, e.reason])),
+  champion: s.outcome.champion === undefined ? "継続" : (s.outcome.champion?.nickname ?? "なし"),
+});
+
+describe.concurrent("判定", () => {
+  const wrong2 = { p0: "wrong", p1: "wrong" };
+  const none2 = { p0: "no_answer", p1: "no_answer" };
+  it.each<[string, boolean, Answer[], string, Record<string, string>]>([
+    ["2名とも正解", false, [["a", 10], ["a", 20]], "p0", { p1: "slowest" }],
+    ["3名とも正解", false, [["a", 10], ["a", 30], ["a", 20]], "継続", { p1: "slowest" }],
+    ["1名だけ正解", false, [["b", 10], ["a", 20], null], "p1", { p0: "wrong", p2: "no_answer" }],
+    ["全員不正解", false, [["b", 10], ["c", 20]], "なし", wrong2],
+    ["全員未回答", false, [null, null], "なし", none2],
+    ["同タイムは受信が遅い方が最遅", false, [["a", 50], ["a", 50], ["a", 50]], "継続", { p2: "slowest" }],
+    ["受信順より計測時間を優先", false, [["a", 50], ["a", 10]], "p1", { p0: "slowest" }],
+    ["2名とも正解", true, [["a", 20], ["a", 10]], "p1", {}],
+    ["3名とも正解", true, [["a", 30], ["a", 10], ["a", 20]], "p1", {}],
+    ["1名だけ正解", true, [["b", 10], ["a", 20], null], "p1", { p0: "wrong", p2: "no_answer" }],
+    ["全員不正解", true, [["b", 10], ["c", 20]], "なし", wrong2],
+    ["全員未回答", true, [null, null], "なし", none2],
+    ["同タイムは受信が早い方が先着", true, [["a", 50], ["a", 50]], "p0", {}],
+  ])("%s（最終問題: %s）", async (_, final, answers, champion, eliminated) => {
+    const g = await game(final ? [short(1, "Q1")] : [short(1, "Q1"), short(1, "Q2")], answers.length);
+    const s = await round(g, "Q1", answers);
+    expect(summary(s)).toEqual({ champion, eliminated });
+    expect(s.outcome.period_ended).toBe(champion !== "継続");
+    expect(s.next_period_number).toBe(champion === "継続" ? 1 : null);
+    expect((await g.view(g.ps[0])).outcome).toEqual(s.outcome);
+  });
+
+  it("失格者は次のピリオドで復活し、最遅で失格した問題も正解数に含める", async () => {
+    const g = await game([short(1, "Q1"), short(1, "Q2"), short(2, "Q3")], 3);
+    await round(g, "Q1", [["a", 10], ["a", 20], ["a", 30]]);
+    const id = await g.show("Q2");
+    await g.go("start_answering");
+    await expect(submit(g.ps[2], id, ["a"], 0)).rejects.toThrow("not_alive");
+    expect((await g.view(g.ps[2])).me.standing).toBe("eliminated");
+    await sleep(100);
+    await submit(g.ps[0], id, ["b"], 10);
+    await submit(g.ps[1], id, ["a"], 40);
+    await g.closeAfterDeadline();
+    // 再送しても、判定は一度しか行わない
+    const { version } = await g.state();
+    const args = { p_room_id: g.roomId, p_expected_version: version };
+    const twice = await Promise.all([1, 2].map(() => call(g.host, "reveal_result", args)));
+    expect(twice.map(summary)).toEqual(Array(2).fill({ champion: "p1", eliminated: { p0: "wrong" } }));
+    await g.go("finish_period");
+
+    const s = await round(g, "Q3", [["a", 50], null, ["a", 10]]);
+    expect(summary(s)).toEqual({ champion: "p2", eliminated: { p1: "no_answer" } });
+    await g.go("finish_period");
+    await g.go("finish_game");
+    const { final, outcome } = await g.view(g.ps[0]);
+    expect(outcome).toBeUndefined();
+    expect(final.ranking.map((r: Record<string, unknown>) => [r.rank, r.nickname, r.correct_count, r.total_ms])).toEqual([
+      [1, "p2", 2, 40], [2, "p0", 2, 60], [2, "p1", 2, 60]]);
+    expect(final.period_champions).toEqual([{ period_number: 1, nickname: "p1" }, { period_number: 2, nickname: "p2" }]);
+  });
+
+  it("正解数と合計時間が同じなら同時優勝。正解がない人は含めない", async () => {
+    const g = await game([short(1, "Q1")], 3);
+    await round(g, "Q1", [["a", 50], ["a", 50], ["b", 10]]);
+    await g.go("finish_period");
+    const { final } = await g.go("finish_game");
+    expect(final.ranking.map((r: Record<string, unknown>) => [r.rank, r.nickname])).toEqual([[1, "p0"], [1, "p1"]]);
+  });
+
+  it("正解が1問もなければ総合優勝なし", async () => {
+    const g = await game([short(1, "Q1")]);
+    await round(g, "Q1", [["b", 10], null]);
+    await g.go("finish_period");
+    expect((await g.go("finish_game")).final).toEqual({ ranking: [], period_champions: [{ period_number: 1, nickname: null }] });
   });
 });
