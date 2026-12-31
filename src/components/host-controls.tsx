@@ -150,9 +150,9 @@ export function HostControls({ state, refresh, busy, error, go }: {
       {status === "result" && question?.kind === "order" && !state.bonus_pending && state.bonus?.champion_correct === false && !state.order_winners_shown && (
         <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("reveal_order_winners")}>ほかの正解者全員を表示</button>
       )}
-      {status === "result" && state.bonus_question_id && (
+      {(status === "result" || status === "period_finished") && state.bonus_question_id && (
         <p className="rounded-lg bg-indigo-950 px-4 py-3 text-indigo-100">
-          ボーナス問題（並べ替え）を出題できます。問題リストの「出題」を押してください。出さない場合は「ピリオドを終了」を押します。
+          ボーナス問題（並べ替え）を出題できます。問題リストの「出題」を押してください。出さない場合は、そのまま次へ進めます。
         </p>
       )}
       {status === "result" && !state.ranking_pending && !state.bonus_pending && period === null && (

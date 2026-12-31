@@ -211,8 +211,8 @@ begin
   if not found or q.presented_at is not null then perform private.fail('question_unavailable'); end if;
   select * into p from public.periods where id = q.period_id;
   if q.kind = 'order' then
-    -- ボーナスの並べ替えは、ピリオドの最終問題の発表が終わり、チャンピオンがいるときだけ出せる
-    if r.status <> 'result' or r.bonus_pending or q.period_id is distinct from r.current_period_id
+    -- ボーナスの並べ替えは、ピリオドの最終問題の発表が終わり（ピリオド終了後でもよい）、チャンピオンがいるときだけ出せる
+    if r.status not in ('result', 'period_finished') or r.bonus_pending or q.period_id is distinct from r.current_period_id
        or not exists (select 1 from public.periods where id = q.period_id and ended_at is not null
                       and champion_entry_id is not null) then
       perform private.fail('question_unavailable');
@@ -611,7 +611,7 @@ begin
     'ranking_started', r.ranking_started,
     'final_cursor', r.final_cursor,
     'bonus_pending', r.bonus_pending, 'order_step', r.order_step, 'order_winners_shown', r.order_winners_shown,
-    'bonus_question_id', case when r.status = 'result' and not r.ranking_pending and not r.bonus_pending
+    'bonus_question_id', case when r.status in ('result', 'period_finished') and not r.ranking_pending and not r.bonus_pending
         and not exists (select 1 from public.session_questions c where c.id = r.current_question_id and c.kind = 'order') then
       (select sq.id from public.session_questions sq join public.periods p on p.id = sq.period_id
        where sq.period_id = r.current_period_id and sq.kind = 'order' and sq.presented_at is null

@@ -430,6 +430,22 @@ describe("並べ替えクイズ", () => {
     await expect(none.show("並べ替え")).rejects.toThrow("question_unavailable");
   });
 
+  it("ピリオドを終了したあとでも、ボーナスを出題できる。終了後はもう一度ピリオドを終了する", async () => {
+    const g = await bonusGame(2);
+    await g.go("finish_period");
+    expect((await g.state()).bonus_question_id).toBeTruthy();
+    const id = await g.show("並べ替え");
+    await g.go("start_answering");
+    await submit(g.ps[1], id, ["c", "a", "d", "b"], 5);
+    await g.closeAfterDeadline();
+    await g.go("reveal_result");
+    for (let i = 0; i < 3; i++) await g.go("reveal_order_step");
+    expect((await g.view(g.ps[1])).question.my_correct).toBe(true);
+    await g.go("finish_period");
+    expect((await g.state()).bonus_question_id).toBeNull(); // 出題済み
+    await g.go("finish_game");
+  });
+
   it("選択肢が2つの並べ替えは2回で公開する", async () => {
     const two = short(1, "二つ", { kind: "order", correct_answers: ["b", "a"], choices: [{ id: "a", text: "A" }, { id: "b", text: "B" }] });
     const g = await game([short(1, "最終"), two], 2);
