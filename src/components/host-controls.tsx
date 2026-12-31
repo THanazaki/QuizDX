@@ -48,6 +48,19 @@ export function HostControls({ state, refresh, busy, error, go }: {
   go: Go;
 }) {
   const { status, version, current, next_period_number: period } = state;
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoError, setDemoError] = useState("");
+  const startDemo = async () => {
+    setDemoBusy(true);
+    setDemoError("");
+    try {
+      await rpc("demo_fill_session");
+    } catch (e) {
+      setDemoError(errorMessage(e));
+    }
+    await refresh();
+    setDemoBusy(false);
+  };
   const answering = status === "answering";
   const deadline = answering && current ? deadlineOf(state, current.deadline_at) : null;
   const remaining = useRemaining(deadline);
@@ -84,7 +97,20 @@ export function HostControls({ state, refresh, busy, error, go }: {
   return (
     <section className="card flex flex-col gap-4 border-indigo-500" aria-label="進行">
       <h2 className="text-lg font-bold">進行: <span data-testid="status" className="text-indigo-300">{STATUS[status]}</span></h2>
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{error || demoError}</ErrorText>
+      {status === "waiting" && (
+        <div className="flex flex-col gap-1 rounded-lg border border-amber-500/60 p-3">
+          <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy || demoBusy || !state.quiz_id} onClick={startDemo}>
+            デモモード開始（100人が参加した状態にする）
+          </button>
+          <p className="text-xs text-slate-300">
+            {state.quiz_id ? "架空の参加者100人が入り、回答開始のあとに約85%正解・約8%無回答でばらけて回答します。リセットで消えます。" : "先に「使用するクイズ」を選んでください。"}
+          </p>
+        </div>
+      )}
+      {state.demo_count > 0 && status !== "waiting" && status !== "game_finished" && (
+        <p className="text-sm text-amber-300">デモモード中（架空の参加者 {state.demo_count}人）</p>
+      )}
       {showQuestion && <p className="text-xl font-bold break-words">{question.body}</p>}
 
       {/* 次の操作は常に上に置き、結果が長くなっても位置が動かないようにする */}
