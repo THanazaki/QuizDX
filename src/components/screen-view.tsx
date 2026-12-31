@@ -10,7 +10,8 @@ import { ScreenQuestion } from "./screen-question";
 import { JoinQr } from "./join-qr";
 import { ErrorText, Loading, Page, Reconnecting } from "./ui";
 
-const pollMs = (s: SessionState | null) => (s?.status === "waiting" ? 3000 : 10000);
+// 回答受付中は、回答した人数をほぼリアルタイムで出すため1秒ごとに取得する（公開端末は1台だけ）
+const pollMs = (s: SessionState | null) => (s?.status === "waiting" ? 3000 : s?.status === "answering" ? 1000 : 10000);
 
 export function ScreenView({ token }: { token: string | null }) {
   const [ready, setReady] = useState(false);

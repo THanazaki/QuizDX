@@ -7,13 +7,14 @@ import type { HostState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
 import { DistributionChart } from "./distribution-chart";
-import { EliminatedList, RankingTable } from "./results";
+import { EliminatedList, PressRanking, RankingTable } from "./results";
 import { ErrorText } from "./ui";
 
 const STATUS = {
   waiting: "開始前",
   question_preview: "シンキングタイム",
   answering: "回答受付中",
+  answer_closed: "回答締切",
   showing_distribution: "分布を表示中",
   result: "正解発表",
   period_finished: "ピリオド終了",
@@ -66,7 +67,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
   const remaining = useRemaining(deadline);
   const closesAt = deadline === null ? null : deadline + (current?.grace_ms ?? 0);
 
-  // 締切と通信猶予が過ぎたら、自動で分布の表示に進む
+  // 締切と通信猶予が過ぎたら、自動で回答締切に進む。分布の表示は司会者の操作
   useEffect(() => {
     if (closesAt === null) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -92,7 +93,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
   const gaps = current?.answers.filter((a) => a.timing_gap) ?? [];
   const showQuestion = question && status !== "period_finished" && status !== "game_finished";
 
-  const choosing = status === "waiting" || ((status === "result" || status === "period_finished") && period !== null);
+  const choosing = status === "waiting" || ((status === "result" || status === "period_finished") && period !== null && !state.ranking_pending);
 
   return (
     <section className="card flex flex-col gap-4 border-indigo-500" aria-label="進行">
@@ -115,14 +116,20 @@ export function HostControls({ state, refresh, busy, error, go }: {
 
       {/* 次の操作は常に上に置き、結果が長くなっても位置が動かないようにする */}
       {status === "question_preview" && <button className="btn" disabled={busy} onClick={() => go("start_answering")}>回答開始</button>}
-      {answering && current && (
+      {(answering || status === "answer_closed") && current && (
         <div className="flex items-end gap-8">
-          <p>残り <strong className="text-6xl tabular-nums">{remaining === null ? "–" : toSeconds(remaining)}</strong> 秒</p>
+          <p>残り <strong className="text-6xl tabular-nums">{status === "answer_closed" ? 0 : remaining === null ? "–" : toSeconds(remaining)}</strong> 秒</p>
           <p>回答 <strong data-testid="answered" className="text-6xl tabular-nums">{current.answers.length}</strong> / {current.alive_count}人</p>
         </div>
       )}
+      {status === "answer_closed" && <button className="btn" disabled={busy} onClick={() => go("show_distribution")}>分布を表示</button>}
       {status === "showing_distribution" && <button className="btn" disabled={busy} onClick={() => go("reveal_result")}>正解発表</button>}
-      {status === "result" && period === null && <button className="btn" disabled={busy} onClick={() => go("finish_period")}>ピリオドを終了</button>}
+      {status === "result" && state.ranking_pending && (
+        <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("reveal_ranking")}>
+          {state.ranking?.kind === "fastest" ? "最速の人を発表" : "最遅の人を発表"}
+        </button>
+      )}
+      {status === "result" && !state.ranking_pending && period === null && <button className="btn" disabled={busy} onClick={() => go("finish_period")}>ピリオドを終了</button>}
       {status === "period_finished" && period === null && (
         <button className="btn" disabled={busy} onClick={() => {
           if (confirm("ゲームを終了して、総合結果を発表しますか？ 終了後は再開できません。")) void go("finish_game");
@@ -139,8 +146,13 @@ export function HostControls({ state, refresh, busy, error, go }: {
           {state.outcome.champion ? `ピリオドチャンピオン: ${state.outcome.champion.nickname}` : "ピリオドチャンピオンなし"}
         </p>
       )}
-      {(status === "showing_distribution" || status === "result") && question && current && (
+      {(status === "answer_closed" || status === "showing_distribution" || status === "result") && question && current && (
         <DistributionChart kind={question.kind} choices={question.choices} distribution={current.distribution} correct={status === "result" ? question.correct_answers : undefined} />
+      )}
+      {status === "result" && state.ranking && (
+        <div className="max-h-64 overflow-y-auto" tabIndex={0} role="region" aria-label="押した順">
+          <PressRanking ranking={{ ...state.ranking, pending: false }} />
+        </div>
       )}
       {status === "result" && state.outcome && (
         <div className="max-h-48 overflow-y-auto" tabIndex={0} role="region" aria-label="この問題の失格者">

@@ -52,7 +52,8 @@ test("同じセッションの3画面が、全状態とリロード後で一致�
     await expect(play.getByText("回答を受け付けました")).toBeVisible(soon);
     await expect(host.getByTestId("answered")).toHaveText("1", soon);
 
-    await expect(status).toHaveText("分布を表示中", { timeout: 15_000 });
+    await expect(status).toHaveText("回答締切", { timeout: 15_000 });
+    await host.getByRole("button", { name: "分布を表示" }).click();
     await both(async () => {
       await expect(status).toHaveText("分布を表示中", soon);
       await expect(screen.getByTestId("choice-a")).toContainText("1人", soon);
@@ -65,6 +66,7 @@ test("同じセッションの3画面が、全状態とリロード後で一致�
       await expect(screen.getByTestId("choice-a")).toContainText("✓ 正解", soon);
       await expect(play.getByTestId("outcome")).toContainText("正解", soon);
     });
+    await host.getByRole("button", { name: "最速の人を発表" }).click();
     await host.getByRole("button", { name: "ピリオドを終了" }).click();
     await both(async () => {
       await expect(status).toHaveText("ピリオド終了", soon);

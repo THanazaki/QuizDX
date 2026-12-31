@@ -42,7 +42,7 @@ export function PlayQuestion({ state, question: q, me, reloaded, refresh }: Prop
           <p className="text-sm text-slate-400">ピリオド {q.period_number}・第{q.number}問</p>
           <h1 className="text-xl font-bold break-words">{q.body}</h1>
           {state.status === "question_preview" && <p className="my-auto text-center text-lg text-slate-300">まもなく回答開始です</p>}
-          {state.status === "answering" && <AnswerPanel state={state} question={q} canAnswer={me.standing === "alive"} reloaded={reloaded} refresh={refresh} />}
+          {(state.status === "answering" || state.status === "answer_closed") && <AnswerPanel state={state} question={q} canAnswer={me.standing === "alive"} reloaded={reloaded} refresh={refresh} />}
           {(state.status === "showing_distribution" || state.status === "result") && <Outcome state={state} question={q} me={me} />}
         </>
       )}
@@ -111,7 +111,7 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
   };
   return (
     <>
-      <p role="timer" className="text-center text-5xl font-bold tabular-nums">{remaining === null ? "" : closed ? "締切" : toSeconds(remaining)}</p>
+      <p role="timer" className="text-center text-5xl font-bold tabular-nums">{remaining === null ? "" : toSeconds(remaining)}</p>
       {ordering && <p className="text-center font-bold text-amber-300">正しい順番にタップしてください</p>}
       <div className="flex flex-col gap-3">
         {q.choices?.map((c, i) => {
@@ -141,7 +141,7 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
 }
 
 function ChampionLine({ outcome, me }: Pick<SessionState, "outcome"> & Pick<Props, "me">) {
-  if (!outcome?.period_ended) return null;
+  if (!outcome?.period_ended || outcome.pending) return null;
   if (!outcome.champion) return <p className="text-lg font-bold">チャンピオンなし</p>;
   if (outcome.champion.entry_id === me.entry_id) {
     return <p data-testid="champion" className="reveal rounded-2xl bg-amber-400 px-4 py-5 text-2xl font-bold text-slate-950">👑 あなたがピリオドチャンピオンです！</p>;
@@ -158,9 +158,11 @@ function Outcome({ state, question: q, me }: { state: SessionState; question: Se
   return (
     <div className="my-auto flex flex-col gap-4 text-center">
       {played && revealed && (
-        <div data-testid="outcome" className={`reveal rounded-2xl px-4 py-6 ${eliminated ? "bg-rose-800" : "bg-emerald-700"}`}>
+        <div data-testid="outcome" className={`reveal rounded-2xl px-4 py-6 ${eliminated ? "bg-rose-800" : state.outcome?.pending ? "bg-slate-700" : "bg-emerald-700"}`}>
           <p className="text-4xl font-bold">{q.my_correct ? "○ 正解" : q.my_answer ? "× 不正解" : "未回答"}</p>
-          <p className="mt-3 text-lg font-bold">{eliminated ? `失格（${REASON[eliminated.reason]}）` : "生き残りました！"}</p>
+          <p className="mt-3 text-lg font-bold">
+            {eliminated ? `失格（${REASON[eliminated.reason]}）` : state.outcome?.pending ? (q.is_final_of_period ? "最速の人の発表をお待ちください" : "最遅の人の発表をお待ちください") : "生き残りました！"}
+          </p>
         </div>
       )}
       {!played && <p className="text-lg text-slate-300">観戦中です</p>}

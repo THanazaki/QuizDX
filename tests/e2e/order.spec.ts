@@ -52,10 +52,13 @@ test("ピリオドの最後に並べ替えクイズを出題して回答でき�
   await send.click();
   await expect(player.getByText("回答を受け付けました")).toBeVisible();
 
-  await expect(host.getByTestId("status")).toHaveText("分布を表示中", { timeout: 25_000 });
+  await expect(host.getByTestId("status")).toHaveText("回答締切", { timeout: 25_000 });
+  await host.getByRole("button", { name: "分布を表示" }).click();
+  await expect(host.getByTestId("status")).toHaveText("分布を表示中");
   await expect(screen.getByText("B → D → A → C")).toBeVisible();
   await expect(screen.getByTestId("correct-order")).toHaveCount(0);
   await host.getByRole("button", { name: "正解発表" }).click();
+  await host.getByRole("button", { name: "最速の人を発表" }).click();
   await expect(screen.getByTestId("correct-order")).toContainText("B → D → A → C（1人）");
   await expect(player.getByTestId("outcome")).toContainText("正解");
   await expect(player.getByText("B. 札幌 → D. 仙台 → A. 大阪 → C. 那覇").first()).toBeVisible();

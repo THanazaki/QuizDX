@@ -138,7 +138,7 @@ await rpc(host, "set_session_quiz", { p_quiz_id: quizId });
 const links = await rpc<{ join_token: string }>(host, "get_host_links", {});
 
 type HostState = {
-  version: number; status: string; server_now: string;
+  version: number; status: string; server_now: string; ranking_pending?: boolean;
   participants: unknown[]; questions: { id: string; body: string }[];
   current: {
     deadline_at: string; grace_ms: number; distribution: { choice_id: string; count: number }[];
@@ -240,7 +240,9 @@ for (const [ri, r] of rounds.entries()) {
       }
     }
   })();
-  await waitAll(closed.s.version, closed.at, "分布");
+  await waitAll(closed.s.version, closed.at, "回答締切");
+  const shownDistribution = await go("show_distribution");
+  await waitAll(shownDistribution.s.version, shownDistribution.at, "分布");
   const { answers, distribution } = closed.s.current;
   if (submitMs.length) stats("回答の応答時間", submitMs);
   stats("計測差（サーバー経過 − 端末計測）", answers.map((a) => a.server_elapsed_ms - sent.get(a.entry_id)!.elapsed));
@@ -251,8 +253,14 @@ for (const [ri, r] of rounds.entries()) {
   check(distribution.every((d) => d.count === [...sent.values()].filter((s) => s.choice === d.choice_id).length), "分布が送信内容と一致");
   console.log(`  計測差の印が付いた回答: ${answers.filter((a) => a.timing_gap).length}件`);
 
-  const revealed = await go("reveal_result");
-  await waitAll(revealed.s.version, revealed.at, "正解");
+  const result = await go("reveal_result");
+  await waitAll(result.s.version, result.at, "正解");
+  // 最遅（最終問題は最速）の発表。発表前は、端末に失格者もチャンピオンも届かない
+  let revealed = result;
+  if (result.s.ranking_pending) {
+    revealed = await go("reveal_ranking");
+    await waitAll(revealed.s.version, revealed.at, "最遅・最速の発表");
+  }
   const right = answers.filter((a) => a.selected[0] === "a"); // 先着順
   const final = ri > 0;
   const out = new Set(alive.map((p) => p.entryId).filter((id) => !right.some((a) => a.entry_id === id)));

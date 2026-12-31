@@ -2,6 +2,7 @@ export type SessionStatus =
   | "waiting"
   | "question_preview"
   | "answering"
+  | "answer_closed"
   | "showing_distribution"
   | "result"
   | "period_finished"
@@ -51,8 +52,18 @@ export type EliminationReason = "wrong" | "no_answer" | "slowest";
 /** 正解発表の結果。`champion` はピリオドが終了した場合だけ入り、null は「チャンピオンなし」。 */
 export type Outcome = {
   period_ended: boolean;
+  /** true の間は、最遅（最終問題は最速）の発表前なので、その人と、それにつながるチャンピオンは含まれない。 */
+  pending?: boolean;
   eliminated: { entry_id: string; nickname: string; reason: EliminationReason }[];
   champion?: { entry_id: string; nickname: string } | null;
+};
+
+/** 正解者の押した順。`entries` は表示順で、`pending` の間は最後の1人（発表待ち）を含まない。 */
+export type Ranking = {
+  kind: "slowest" | "fastest";
+  correct_count: number;
+  pending: boolean;
+  entries: { rank: number; entry_id: string; nickname: string; response_time_ms: number }[];
 };
 
 export type FinalResult = {
@@ -70,6 +81,7 @@ export type SessionState = {
   me?: { entry_id: string; nickname: string; standing: Standing };
   question?: SessionQuestion;
   outcome?: Outcome;
+  ranking?: Ranking;
   final?: FinalResult;
   join_token?: string;
 };
@@ -79,6 +91,8 @@ export type HostState = {
   quiz_id: string | null;
   /** デモモードの架空の参加者の人数。0ならデモではない。 */
   demo_count: number;
+  ranking_pending: boolean;
+  ranking?: Ranking;
   status: SessionStatus;
   version: number;
   server_now: string;

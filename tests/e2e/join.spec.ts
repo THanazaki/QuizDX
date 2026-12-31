@@ -5,6 +5,7 @@ import { becomeHost, useQuiz } from "./session";
 
 /** 画面に表示されたQRを画像として読み取る */
 async function readQr(page: Page) {
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" }); // 開発用のバッジがQRに重なる場合がある
   const { data, width, height } = PNG.sync.read(await page.getByAltText("参加用QRコード").screenshot());
   return jsQR(new Uint8ClampedArray(data), width, height)?.data;
 }
