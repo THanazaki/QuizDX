@@ -137,6 +137,7 @@ UIは「司会者操作端末」「公開端末」「解答者端末」の3つ�
 ## Environment & Commands
 - 開発コンテナにはNode.jsとDockerが入っている。`npm run db:start` でローカルのSupabaseを起動し、`npx supabase status` に表示される接続先とpublishable keyを `.env.local` に設定する。
 - コマンド: `npm run dev` / `npm run lint` / `npm run test` / `npm run test:e2e` / `npm run test:load`（100人の負荷試験） / `npm run build`。テストはローカルのSupabaseに対して実行する。
+- `/host` の「デモモード」ボタンで、架空の参加者100人が入った状態にでき、回答開始のあとに回答が自動で入る（ボット不要。リセットで消える）。
 - `npm run demo:crowd` で、自分が司会者のまま100人のボットを参加させられる（回答はクイズの内容に関係なくばらける。終了済みなら先に `/host` でリセットする）。
 - `npm run demo` で、セッションを初期化してデモ用のクイズを選び、解答者役のボット12人を参加させられる（ローカル専用）。いまのセッションにボットだけを参加させるには `npm run demo -- --join`。`npm run demo -- --auto` では司会も自動で進む。人数は `PLAYERS=100 npm run demo` のように変えられる。`/player` を開くと、いまのセッションに「player」として参加できる（ローカル専用。司会者と同じブラウザで使える。`SUPABASE_SECRET_KEY` が必要）。
 - テスト（`npm run test` / `npm run test:e2e` / `npm run test:load`）は、セッションが1つしかないため、実行のたびに管理キー（`SUPABASE_SECRET_KEY`、ローカル専用）でセッションを初期化する。ほかの操作と同時に実行しないこと。

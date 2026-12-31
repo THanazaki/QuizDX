@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { rpc, supabase } from "@/lib/supabase/client";
 import type { HostState } from "@/lib/types";
@@ -82,6 +82,18 @@ function Dashboard({ state, refresh }: { state: Clocked<HostState>; refresh: () 
   const [busy, setBusy] = useState(false);
   const actions = useHostActions(state, refresh);
 
+  // デモモード: 回答受付が始まったら、架空の参加者の回答を1問につき1回だけ作る
+  const answered = useRef<string | null>(null);
+  const questionId = state.current?.question_id;
+  useEffect(() => {
+    if (state.status !== "answering" || state.demo_count === 0 || !questionId || answered.current === questionId) return;
+    answered.current = questionId;
+    const timer = setTimeout(() => {
+      rpc("demo_answer").then(() => refresh(), () => { answered.current = null; });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [state.status, state.demo_count, questionId, refresh]);
+
   // 参加用トークンはリセットと終了で変わるため、版番号が変わるたびに取り直す
   useEffect(() => {
     rpc<{ join_token: string; screen_token: string }>("get_host_links")
@@ -120,6 +132,17 @@ function Dashboard({ state, refresh }: { state: Clocked<HostState>; refresh: () 
             <div className="flex flex-1 flex-col items-start gap-3">
               <h2 className="text-lg font-bold">{finished ? "参加受付は終了しました" : "参加受付"}</h2>
               <p className="text-3xl font-bold"><span data-testid="participant-count">{state.participants.length}</span><span className="text-base"> / 100人</span></p>
+              {waiting && (
+                <div className="flex flex-col gap-1">
+                  <button className="btn-sub" disabled={busy || !state.quiz_id} onClick={() => run(async () => {
+                    await rpc("demo_fill_session");
+                    await refresh();
+                    setNotice("デモモード: 参加者が100人になりました。回答は、回答開始のあとに自動で入ります。");
+                  })}>デモモード（100人が参加した状態にする）</button>
+                  <p className="text-xs text-slate-400">架空の参加者が、約85%正解・約8%無回答でばらけて回答します。リセットで消えます。</p>
+                </div>
+              )}
+              {state.demo_count > 0 && !waiting && !finished && <p className="text-sm text-amber-300">デモモード中（架空の参加者 {state.demo_count}人）</p>}
               {!waiting && !finished && <p className="text-sm text-slate-400">途中参加の人は、次のピリオドから回答できます。</p>}
               {links && <ConnectLinks joinToken={links.join_token} screenToken={links.screen_token} finished={finished} />}
               <div className="flex flex-wrap gap-2">

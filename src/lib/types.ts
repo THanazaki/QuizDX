@@ -77,6 +77,8 @@ export type SessionState = {
 export type HostState = {
   title: string;
   quiz_id: string | null;
+  /** デモモードの架空の参加者の人数。0ならデモではない。 */
+  demo_count: number;
   status: SessionStatus;
   version: number;
   server_now: string;
