@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { deleteRooms } from "./cleanup";
+import { becomeHost, playUrl, useQuiz } from "./session";
 
 test("ピリオドの最後に並べ替えクイズを出題して回答できる", async ({ browser }) => {
   const host = await (await browser.newContext()).newPage();
+  await becomeHost(host);
   await host.goto("/host/quizzes/new");
   await host.getByLabel("クイズのタイトル").fill("並べ替え確認");
   await host.getByLabel("問題文").fill("北から順に並べてください");
@@ -22,19 +23,12 @@ test("ピリオドの最後に並べ替えクイズを出題して回答でき�
   // 保存した内容が読み直せる
   await host.getByRole("link", { name: "編集" }).first().click();
   await expect(host.getByText("正しい順番: B → D → A → C")).toBeVisible();
-  await host.goto("/host/quizzes");
-  await host.getByRole("link", { name: "ルームを作る" }).first().click();
-  const title = `並べ替え確認 ${Date.now()}`;
-  await host.getByLabel("ルーム名").fill(title);
-  await host.getByRole("button", { name: "ルームを作成" }).click();
-  await host.getByRole("checkbox", { name: /控えました/ }).check();
-  await host.getByRole("button", { name: "次へ" }).click();
+  await useQuiz(host, "並べ替え確認");
 
   const screen = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   await screen.goto((await host.getByRole("link", { name: "公開端末の画面を開く" }).getAttribute("href"))!);
   const player = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
-  await player.goto("/");
-  await player.getByRole("link", { name: title }).click();
+  await player.goto(await playUrl());
   await player.getByLabel("ニックネーム").fill("たろう");
   await player.getByRole("button", { name: "参加する" }).click();
   await expect(player.getByTestId("nickname")).toHaveText("たろう");
@@ -66,5 +60,4 @@ test("ピリオドの最後に並べ替えクイズを出題して回答でき�
   await expect(player.getByTestId("outcome")).toContainText("正解");
   await expect(player.getByText("B. 札幌 → D. 仙台 → A. 大阪 → C. 那覇").first()).toBeVisible();
   await shot("order-result");
-  await deleteRooms(host);
 });

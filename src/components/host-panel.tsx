@@ -114,6 +114,7 @@ function Dashboard({ state, refresh }: { state: Clocked<HostState>; refresh: () 
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         <div className="contents lg:flex lg:flex-col lg:gap-5">
           <div className="order-1"><HostControls state={state} refresh={refresh} {...actions} /></div>
+          <div className="order-2"><QuizPicker state={state} busy={busy} run={run} refresh={refresh} /></div>
           <section className="card order-3 flex flex-wrap items-start gap-5" aria-label="参加受付">
             {waiting && qr}
             <div className="flex flex-1 flex-col items-start gap-3">
@@ -137,10 +138,7 @@ function Dashboard({ state, refresh }: { state: Clocked<HostState>; refresh: () 
           </section>
         </div>
         <div className="contents lg:flex lg:flex-col lg:gap-5">
-          <div className="order-2 flex flex-col gap-5">
-            <QuizPicker state={state} busy={busy} run={run} refresh={refresh} />
-            <QuestionList state={state} busy={actions.busy} go={actions.go} />
-          </div>
+          <div className="order-2"><QuestionList state={state} busy={actions.busy} go={actions.go} /></div>
           <div className="order-4"><ParticipantList state={state} /></div>
           <section className="card order-5 flex flex-col gap-3 border-rose-500/60" aria-label="セッションの管理">
             <h2 className="text-lg font-bold">セッションの管理</h2>

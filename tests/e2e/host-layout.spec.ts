@@ -11,18 +11,19 @@ test("100人参加中でも、司会者画面の主要な操作が最初の画�
     time_limit_seconds: 20, is_final_of_period: i % 10 === 9, presented: i < 3,
   }));
   const state = {
-    room_id: "r", title: "大人数の確認", status: "showing_distribution", version: 1, is_public: true, server_now: new Date().toISOString(),
+    title: "大人数の確認", quiz_id: null, status: "showing_distribution", version: 1, server_now: new Date().toISOString(),
     next_period_number: null, participants, questions,
     current: {
       question_id: "q2", deadline_at: null, grace_ms: 1000, alive_count: 30, answers: [],
       distribution: ["a", "b", "c", "d"].map((choice_id, i) => ({ choice_id, count: 12 - i * 2 })),
     },
   };
+  await page.route("**/rpc/get_host_status", (r) => r.fulfill({ json: { host_claimed: true, is_host: true } }));
   await page.route("**/rpc/get_host_state", (r) => r.fulfill({ json: state }));
   await page.route("**/rpc/get_host_links", (r) => r.fulfill({ json: { join_token: "0".repeat(32), screen_token: "1".repeat(32) } }));
   for (const [name, width, height] of [["pc", 1280, 800], ["tablet", 768, 1024], ["phone", 390, 844]] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto("/rooms/00000000-0000-4000-8000-000000000000/host");
+    await page.goto("/host");
     const button = page.getByRole("button", { name: "正解発表" });
     await expect(button).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId("group-失格")).toContainText("失格 65人");

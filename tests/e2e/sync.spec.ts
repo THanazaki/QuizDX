@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { deleteRooms } from "./cleanup";
+import { becomeHost, playUrl, useQuiz } from "./session";
 
 // 定期的な再取得（10秒ごと）より短い時間で反映されることを確かめ、Realtimeの通知が届いていることを保証する
 const soon = { timeout: 3000 };
 
-test("同じルームの3画面が、全状態とリロード後で一致する", async ({ browser }) => {
+test("同じセッションの3画面が、全状態とリロード後で一致する", async ({ browser }) => {
   const open = async () => (await browser.newContext()).newPage();
   const host = await open();
-  host.on("dialog", (d) => d.accept());
+  await becomeHost(host);
   await host.goto("/host/quizzes/new");
   await host.getByLabel("クイズのタイトル").fill("同期確認");
   await host.getByRole("button", { name: "ピリオドを追加" }).click();
@@ -16,18 +16,12 @@ test("同じルームの3画面が、全状態とリロード後で一致する"
     for (let i = 0; i < 4; i++) await host.getByLabel(`選択肢${i + 1}`, { exact: true }).nth(qi).fill(`答え${i + 1}`);
   }
   await host.getByRole("button", { name: "保存する" }).click();
-  await host.getByRole("link", { name: "ルームを作る" }).click();
-  const title = `同期確認 ${Date.now()}`;
-  await host.getByLabel("ルーム名").fill(title);
-  await host.getByRole("button", { name: "ルームを作成" }).click();
-  await host.getByRole("checkbox", { name: /控えました/ }).check();
-  await host.getByRole("button", { name: "次へ" }).click();
+  await useQuiz(host, "同期確認");
 
   const screen = await open();
   await screen.goto((await host.getByRole("link", { name: "公開端末の画面を開く" }).getAttribute("href"))!);
   const play = await open();
-  await play.goto("/");
-  await play.getByRole("link", { name: title }).click();
+  await play.goto(await playUrl());
   await play.getByLabel("ニックネーム").fill("どうき");
   await play.getByRole("button", { name: "参加する" }).click();
   const status = host.getByTestId("status");
@@ -85,5 +79,4 @@ test("同じルームの3画面が、全状態とリロード後で一致する"
     await expect(screen.getByTestId("winners")).toHaveText("どうき", soon);
     await expect(play.getByTestId("my-rank")).toHaveText("1位", soon);
   });
-  await deleteRooms(host);
 });

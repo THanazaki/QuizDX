@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { deleteRooms } from "./cleanup";
+import { becomeHost, playUrl, useQuiz } from "./session";
 
 /** 繰り返さない演出がすべて終わるまで待つ */
 const finishAnimations = (page: Page) =>
@@ -17,7 +17,7 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
     await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
   };
   const host = await open();
-  host.on("dialog", (d) => d.accept());
+  await becomeHost(host);
 
   await host.goto("/host/quizzes/new");
   await host.getByLabel("クイズのタイトル").fill("進行確認");
@@ -29,19 +29,13 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
     await host.getByLabel("制限時間（秒）").nth(qi).fill("8");
   }
   await host.getByRole("button", { name: "保存する" }).click();
-  await host.getByRole("link", { name: "ルームを作る" }).click();
-  const title = `進行確認 ${Date.now()}`;
-  await host.getByLabel("ルーム名").fill(title);
-  await host.getByRole("button", { name: "ルームを作成" }).click();
-  await host.getByRole("checkbox", { name: /控えました/ }).check();
-  await host.getByRole("button", { name: "次へ" }).click();
+  await useQuiz(host, "進行確認");
 
   const screen = await open({ viewport: { width: 1280, height: 720 } });
   await screen.goto((await host.getByRole("link", { name: "公開端末の画面を開く" }).getAttribute("href"))!);
   const join = async (name: string) => {
     const p = await open(phone);
-    await p.goto("/");
-    await p.getByRole("link", { name: title }).click();
+    await p.goto(await playUrl());
     await p.getByLabel("ニックネーム").fill(name);
     await p.getByRole("button", { name: "参加する" }).click();
     await expect(p.getByTestId("nickname")).toHaveText(name);
@@ -123,13 +117,12 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
   await expect(host.getByTestId("ranking")).toContainText("さぶろう");
   await shot("final", screen);
   await shot("playfinal", taro);
-  await deleteRooms(host);
 });
 
 test("100人規模の結果でも、公開端末の画面からはみ出さない", async ({ browser }) => {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   const people = Array.from({ length: 100 }, (_, i) => ({ entry_id: `e${i}`, nickname: `ながいニックネームの人${i}` }));
-  const base = { room_id: "r", title: "大人数の確認", participant_count: 100, alive_count: 9, server_now: new Date().toISOString() };
+  const base = { title: "大人数の確認", participant_count: 100, alive_count: 9, server_now: new Date().toISOString() };
   const choices = ["a", "b", "c", "d"].map((id) => ({ id, text: "少し長めの選択肢の文章です" + id }));
   const result = {
     ...base, status: "result", version: 1,
@@ -151,10 +144,10 @@ test("100人規模の結果でも、公開端末の画面からはみ出さな�
     },
   };
   let state: object = result;
-  await page.route("**/rpc/get_room_state", (route) => route.fulfill({ json: state }));
+  await page.route("**/rpc/get_session_state", (route) => route.fulfill({ json: state }));
   for (const [name, next, id] of [["crowd", result, "eliminated"], ["crowdfinal", final, "ranking"]] as const) {
     state = next;
-    await page.goto("/rooms/00000000-0000-4000-8000-000000000000/screen");
+    await page.goto("/screen");
     await expect(page.getByTestId(id)).toBeVisible();
     await finishAnimations(page);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
