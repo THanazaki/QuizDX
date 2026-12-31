@@ -4,6 +4,7 @@ import { choiceLabel, shortLimitNotice } from "@/lib/choices";
 import type { SessionQuestion, SessionState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
+import { useEffect, useState } from "react";
 import { EliminatedList, PressRanking } from "./results";
 import { MediaView } from "./media";
 import { useFinalShown } from "./play-question";
@@ -79,6 +80,15 @@ export function ScreenQuestion({ state, question: q }: { state: Clocked<SessionS
 function ScreenRanking({ state, question: q }: { state: SessionState; question: SessionQuestion }) {
   const ranking = state.ranking!;
   const outcome = state.outcome!;
+  // 最遅の人は、左の押した順に出てから、少し遅れて右の失格者にも出す
+  const [lateShown, setLateShown] = useState(false);
+  useEffect(() => {
+    if (ranking.pending) return;
+    const t = setTimeout(() => setLateShown(true), 1800);
+    return () => clearTimeout(t);
+  }, [ranking.pending]);
+  const late = lateShown && !ranking.pending;
+  const eliminated = late ? outcome.eliminated : outcome.eliminated.filter((e) => e.reason !== "slowest");
   return (
     <main className="flex min-h-dvh flex-col gap-[3vh] p-[4vh]">
       <header className="flex items-center justify-between text-[3.5vh] text-slate-300">
@@ -88,13 +98,13 @@ function ScreenRanking({ state, question: q }: { state: SessionState; question: 
       <div className="grid min-h-0 flex-1 grid-cols-[3fr_2fr] gap-[4vh]">
         <div className="text-[3.6vh]"><PressRanking ranking={ranking} /></div>
         <div className="flex flex-col gap-[3vh] text-[3vh]">
-          <EliminatedList eliminated={outcome.eliminated} limit={outcome.eliminated.length > 12 ? 3 : undefined} />
+          <EliminatedList eliminated={eliminated} limit={eliminated.length > 12 ? 3 : undefined} />
         </div>
       </div>
       <footer className="reveal flex items-center justify-between gap-[2vh] text-[3.5vh]">
         <span>正解者 <strong>{q.correct_count}</strong> 人 / 回答 {q.answer_count} 人</span>
         {q.is_final_of_period && <strong className="rounded-xl bg-amber-400 px-[3vh] py-[1vh] text-slate-950">この問題がピリオド最終問題でした！</strong>}
-        {outcome.period_ended && !outcome.pending && !q.is_final_of_period && (
+        {late && outcome.period_ended && !outcome.pending && !q.is_final_of_period && (
           <strong className="rounded-xl bg-amber-400 px-[3vh] py-[1vh] text-slate-950">
             {state.alive_count === 1 ? "生存者が1人になりました！" : "生存者がいなくなりました"}
           </strong>

@@ -41,7 +41,7 @@ export function PressRanking({ ranking, columns = false }: { ranking: Ranking; c
       </h2>
       <ol className={columns ? "grid grid-flow-col grid-rows-5 gap-x-[2em] gap-y-[0.2em]" : "flex flex-col gap-[0.2em]"}>
         {ranking.entries.map((e, i) => (
-          <li key={e.entry_id} className="reveal flex items-baseline gap-[0.6em]" style={{ animationDelay: `${i * STEP_S}s` }}>
+          <li key={e.entry_id} className="reveal flex items-baseline gap-[0.6em]" style={{ animationDelay: ranking.pending ? `${i * STEP_S}s` : "0s" }}>
             <span className="w-[3.5em] text-right text-slate-400 tabular-nums">{e.rank}位</span>
             <strong className="min-w-0 flex-1 truncate">{e.nickname}</strong>
             <span className="tabular-nums">{(e.response_time_ms / 1000).toFixed(2)}秒</span>
