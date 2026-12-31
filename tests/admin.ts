@@ -30,3 +30,10 @@ export async function resetSession() {
   const { data } = await db.from("session_state").select("version").eq("id", 1).single();
   await ok(db.from("session_state").update({ version: (data?.version ?? 0) + 1 }).eq("id", 1));
 }
+
+/** いまのセッションの参加用トークン。ホストの操作なしで解答者を参加させたいときに使う。 */
+export async function currentJoinToken(): Promise<string> {
+  const { data, error } = await admin().from("session_secrets").select("join_token").eq("id", 1).single();
+  if (error) throw new Error(error.message);
+  return data.join_token;
+}

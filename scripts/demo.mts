@@ -1,11 +1,12 @@
 // 解答者役のボットを参加させ、司会者が進行するのに合わせて自動で回答させる（ローカル専用）
-//   npm run demo               デモ用のクイズとルームを作り、司会者用の復旧コードを表示する
-//   npm run demo -- <ルームID>  既存の公開ルームに参加する
-//   npm run demo -- --auto     ルームを作り、司会も自動で進める
+//   npm run demo               セッションを初期化してデモ用のクイズを選び、司会者用の復旧コードを表示する
+//   npm run demo -- --join     いまのセッションにボットを参加させる（司会者の操作はしない）
+//   npm run demo -- --auto     セッションを初期化し、司会も自動で進める
 //   PLAYERS=100 npm run demo   ボットの人数を変える（初期値12、最大100）
-//   npm run demo -- --host <ルームID> <復旧コード>  ボットは増やさず、既存のルームの司会だけを自動で進める
+//   npm run demo -- --host <復旧コード>  ボットは増やさず、いまのセッションの司会だけを自動で進める
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { readFile, writeFile } from "node:fs/promises";
+import { currentJoinToken, resetSession } from "../tests/admin.ts";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -35,7 +36,7 @@ async function login() {
   if (error) throw error;
   return c;
 }
-/** 前回と同じ司会者でログインし、前回のデモルームを終了する（公開一覧に残さないため）。 */
+/** 前回と同じ司会者でログインする。司会者でなければ、セッションを初期化してこの司会者を確保する。 */
 async function demoHost() {
   const file = ".demo-session.json";
   const c = createClient(url, key, { auth: { persistSession: false } });
@@ -47,8 +48,14 @@ async function demoHost() {
   }
   const { data } = await c.auth.getSession();
   await writeFile(file, JSON.stringify({ refresh_token: data.session!.refresh_token }), { mode: 0o600 });
-  for (const r of await rpc<{ id: string; title: string; status: string }[]>(c, "list_my_rooms", {})) {
-    if (r.title === "デモルーム" && r.status !== "game_finished") await rpc(c, "close_room", { p_room_id: r.id });
+  const status = await rpc<{ is_host: boolean }>(c, "get_host_status", {});
+  if (status.is_host) {
+    await rpc(c, "reset_session", {});
+  } else {
+    await resetSession(); // 別のブラウザが司会者でも、ローカルのデモでは管理キーで初期化する
+    const { recovery_code } = await rpc<{ recovery_code: string }>(c, "claim_session_host", {});
+    console.log(`復旧コード: ${recovery_code.match(/.{4}/g)!.join("-")}`);
+    console.log("http://localhost:3000/host で入力すると、別のブラウザも司会者になれます。");
   }
   return c;
 }
@@ -58,12 +65,12 @@ async function rpc<T>(c: SupabaseClient, fn: string, args: object): Promise<T> {
   return data as T;
 }
 
-async function printScreen(c: SupabaseClient, roomId: string) {
-  const { screen_token } = await rpc<{ screen_token: string }>(c, "get_host_links", { p_room_id: roomId });
-  console.log(`公開端末: http://localhost:3000/rooms/${roomId}/screen?token=${screen_token}`);
+async function printScreen(c: SupabaseClient) {
+  const { screen_token } = await rpc<{ screen_token: string }>(c, "get_host_links", {});
+  console.log(`公開端末: http://localhost:3000/screen?token=${screen_token}`);
 }
 
-async function createRoom(c: SupabaseClient) {
+async function prepareSession(c: SupabaseClient) {
   const quizId = await rpc<string>(c, "save_quiz", {
     p_quiz_id: null, p_title: "デモクイズ",
     p_questions: QUIZ.map(([period_number, body, texts, correct]) => ({
@@ -74,12 +81,9 @@ async function createRoom(c: SupabaseClient) {
       choices: texts.map((text, i) => ({ id: "abcd"[i], text })),
     })),
   });
-  const r = await rpc<{ room_id: string; recovery_code: string }>(c, "create_room", { p_quiz_id: quizId, p_title: "デモルーム", p_is_public: true });
-  console.log(`ルームID:   ${r.room_id}\n復旧コード: ${r.recovery_code.match(/.{4}/g)!.join("-")}`);
-  console.log("http://localhost:3000/host/recover で入力すると、司会者になれます。");
-  console.log(`http://localhost:3000/player?room=${r.room_id} を開くと、「player」として参加できます。`);
-  await printScreen(c, r.room_id);
-  return r.room_id;
+  await rpc(c, "set_session_quiz", { p_quiz_id: quizId });
+  console.log("http://localhost:3000/player を開くと、「player」として参加できます。");
+  await printScreen(c);
 }
 
 type State = {
@@ -88,15 +92,15 @@ type State = {
   question?: { id: string; body: string; kind: string; choices?: { id: string }[]; my_answer?: object };
 };
 
-async function play(name: string, roomId: string) {
+async function play(name: string, token: string) {
   await sleep(Math.random() * PLAYERS * 50); // サインインと参加の集中を避ける
   const c = await login();
-  await rpc(c, "join_room", { p_room_id: roomId, p_nickname: name });
+  await rpc(c, "join_session", { p_nickname: name, p_token: token });
   console.log(`参加: ${name}`);
   let done = "";
   for (;;) {
     await sleep(500 + Math.random() * (300 + PLAYERS * 7));
-    const s = await rpc<State>(c, "get_room_state", { p_room_id: roomId }).catch(() => null);
+    const s = await rpc<State>(c, "get_session_state", {}).catch(() => null);
     if (s?.status === "game_finished") return;
     const q = s?.question;
     if (s?.status !== "answering" || !q?.choices || q.id === done || q.my_answer || s.me.standing !== "alive") continue;
@@ -111,7 +115,7 @@ async function play(name: string, roomId: string) {
     const right = known && Math.random() < 0.8 ? [known[3]].flat().map((i) => "abcd"[i]) : null;
     const shuffled = q.choices.map((x) => x.id).sort(() => Math.random() - 0.5);
     const pick = right ?? (q.kind === "order" ? shuffled : shuffled.slice(0, 1));
-    await rpc(c, "submit_answer", { p_room_question_id: q.id, p_selected: pick, p_client_elapsed_ms: Math.round(performance.now() - shown) })
+    await rpc(c, "submit_answer", { p_question_id: q.id, p_selected: pick, p_client_elapsed_ms: Math.round(performance.now() - shown) })
       .then(() => console.log(`${name}: 回答しました`), (e) => console.log(`${name}: ${e.message}`));
   }
 }
@@ -128,12 +132,12 @@ type HostState = {
 };
 
 /** 司会を自動で進める。途中で別のブラウザが復旧コードで引き継いだら、そこで止まる。 */
-async function autoHost(c: SupabaseClient, roomId: string) {
+async function autoHost(c: SupabaseClient) {
   console.log("30秒後に開始します。");
   await sleep(30000);
   for (;;) {
-    const s = await rpc<HostState>(c, "get_host_state", { p_room_id: roomId });
-    const go = (fn: string, args = {}) => rpc(c, fn, { p_room_id: roomId, p_expected_version: s.version, ...args });
+    const s = await rpc<HostState>(c, "get_host_state", {});
+    const go = (fn: string, args = {}) => rpc(c, fn, { p_expected_version: s.version, ...args });
     if (s.status === "game_finished") {
       console.log(`総合優勝: ${s.final?.ranking.filter((r) => r.rank === 1).map((r) => r.nickname).join("、") || "なし"}`);
       return;
@@ -154,33 +158,32 @@ async function autoHost(c: SupabaseClient, roomId: string) {
       const q = s.questions.find((x) => x.period_number === s.next_period_number && !x.presented);
       if (q) {
         console.log(`出題: ${q.body}`);
-        await go("show_question", { p_room_question_id: q.id });
+        await go("show_question", { p_question_id: q.id });
       } else await go(s.status === "result" ? "finish_period" : "finish_game");
     }
   }
 }
 
 const args = process.argv.slice(2);
-const host = (c: SupabaseClient, id: string) =>
-  autoHost(c, id).catch((e) => console.log(e.message === "not_host" ? "司会が別のブラウザに引き継がれたため、自動進行を終了します。" : `自動進行が止まりました: ${e.message}`));
+const host = (c: SupabaseClient) =>
+  autoHost(c).catch((e) => console.log(e.message === "not_host" ? "司会が別のブラウザに引き継がれたため、自動進行を終了します。" : `自動進行が止まりました: ${e.message}`));
 if (args[0] === "--host") {
-  const [, id, code] = args;
   const c = await login();
-  const r = await rpc<{ ok: boolean; error?: string; recovery_code?: string }>(c, "claim_host", { p_room_id: id, p_code: code });
+  const r = await rpc<{ ok: boolean; error?: string; recovery_code?: string }>(c, "claim_host", { p_code: args[1] });
   if (!r.ok) throw new Error(`引き継げませんでした: ${r.error}`);
-  console.log(`ルームID:   ${id}\n新しい復旧コード: ${r.recovery_code!.match(/.{4}/g)!.join("-")}`);
-  await printScreen(c, id);
-  await host(c, id);
+  console.log(`新しい復旧コード: ${r.recovery_code!.match(/.{4}/g)!.join("-")}`);
+  await printScreen(c);
+  await host(c);
 } else {
-  let roomId = args[0];
   let hosting: Promise<void> | undefined;
-  if (!roomId || roomId === "--auto") {
+  if (args[0] !== "--join") {
     const c = await demoHost();
-    const auto = roomId === "--auto";
-    roomId = await createRoom(c);
-    if (auto) hosting = host(c, roomId);
+    await prepareSession(c);
+    if (args[0] === "--auto") hosting = host(c);
   }
-  await Promise.all([hosting, ...NAMES.map((n) => play(n, roomId).catch((e) => console.log(`${n}: ${e.message}`)))]);
+  // 参加用トークンは、ホストの操作がなくても管理キーで読める
+  const token = await currentJoinToken();
+  await Promise.all([hosting, ...NAMES.map((n) => play(n, token).catch((e) => console.log(`${n}: ${e.message}`)))]);
 }
 console.log("終了しました。");
 process.exit(0);

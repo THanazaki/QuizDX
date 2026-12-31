@@ -2,6 +2,7 @@
 // 実際の端末と同じく、匿名認証 → 参加 → Realtime購読 → 通知を受けて再取得 → 回答、の順に動かす。
 // 人数分の匿名サインインを行うため、1時間あたりの回数制限に注意する。
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { resetSession } from "../admin.ts";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -59,15 +60,13 @@ class Player {
   notified = new Map<number, number>();
   private timer?: ReturnType<typeof setTimeout>;
   c: SupabaseClient;
-  roomId: string;
-  constructor(c: SupabaseClient, roomId: string) {
+  constructor(c: SupabaseClient) {
     this.c = c;
-    this.roomId = roomId;
   }
 
   async refresh(by: string) {
     try {
-      const s = await rpc<State>(this.c, "get_room_state", { p_room_id: this.roomId });
+      const s = await rpc<State>(this.c, "get_session_state", {});
       if (this.state && s.version < this.state.version) return;
       if (!this.seen.has(s.version)) this.seen.set(s.version, { at: performance.now(), by });
       this.state = s;
@@ -78,7 +77,7 @@ class Player {
   async start() {
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("購読が30秒以内に完了しない")), 30000);
-      this.c.channel(`room:${this.roomId}`, { config: { private: true } })
+      this.c.channel("session_state:1", { config: { private: true } })
         .on("broadcast", { event: "changed" }, ({ payload }) => {
           this.notified.set(payload.version, performance.now());
           if (payload.version > (this.state?.version ?? 0)) void this.refresh("通知");
@@ -125,7 +124,9 @@ const rounds = [
 ] as const;
 const LIMIT_S = 6;
 
+await resetSession();
 const host = await login();
+await rpc(host, "claim_session_host", {});
 const quizId = await rpc<string>(host, "save_quiz", {
   p_quiz_id: null, p_title: "負荷試験",
   p_questions: rounds.map((r) => ({
@@ -133,8 +134,8 @@ const quizId = await rpc<string>(host, "save_quiz", {
     choices: ["a", "b", "c", "d"].map((id) => ({ id, text: id })),
   })),
 });
-const { room_id: roomId } = await rpc<{ room_id: string }>(host, "create_room", { p_quiz_id: quizId, p_title: "負荷試験", p_is_public: false });
-const links = await rpc<{ join_token: string }>(host, "get_host_links", { p_room_id: roomId });
+await rpc(host, "set_session_quiz", { p_quiz_id: quizId });
+const links = await rpc<{ join_token: string }>(host, "get_host_links", {});
 
 type HostState = {
   version: number; status: string; server_now: string;
@@ -145,11 +146,11 @@ type HostState = {
   };
   outcome: State["outcome"];
 };
-const hostState = () => rpc<HostState>(host, "get_host_state", { p_room_id: roomId });
+const hostState = () => rpc<HostState>(host, "get_host_state", {});
 const go = async (fn: string, args = {}) => {
   const { version } = await hostState();
   const at = performance.now();
-  const s = await rpc<HostState>(host, fn, { p_room_id: roomId, p_expected_version: version, ...args });
+  const s = await rpc<HostState>(host, fn, { p_expected_version: version, ...args });
   return { s, at };
 };
 
@@ -158,8 +159,8 @@ const joinMs: number[] = [];
 const joined = await Promise.allSettled(Array.from({ length: PLAYERS }, async (_, i) => {
   await sleep((i / PLAYERS) * JOIN_SPREAD_MS);
   const t = performance.now();
-  const p = new Player(await login(), roomId);
-  p.entryId = (await rpc<{ entry_id: string }>(p.c, "join_room", { p_room_id: roomId, p_nickname: `負荷${i}`, p_token: links.join_token })).entry_id;
+  const p = new Player(await login());
+  p.entryId = (await rpc<{ entry_id: string }>(p.c, "join_session", { p_nickname: `負荷${i}`, p_token: links.join_token })).entry_id;
   await p.start();
   joinMs.push(performance.now() - t);
   return p;
@@ -184,7 +185,7 @@ async function waitAll(version: number, at: number, label: string) {
 for (const [ri, r] of rounds.entries()) {
   console.log(`\n■ ${r.name}`);
   const q = (await hostState()).questions.find((x) => x.body === r.body)!;
-  const shown = await go("show_question", { p_room_question_id: q.id });
+  const shown = await go("show_question", { p_question_id: q.id });
   await waitAll(shown.s.version, shown.at, "問題文");
   const alive = players.filter((p) => p.state?.me.standing === "alive");
   const started = await go("start_answering");
@@ -210,7 +211,7 @@ for (const [ri, r] of rounds.entries()) {
     const now = performance.now();
     const mine: Sent = { choice: i % 2 === 0 ? "a" : "bcd"[i % 3], elapsed: Math.round(now - shownAt) };
     const submit = async (choice: string) => {
-      const reply = await rpc<{ selected: string[] }>(p.c, "submit_answer", { p_room_question_id: q.id, p_selected: [choice], p_client_elapsed_ms: mine.elapsed });
+      const reply = await rpc<{ selected: string[] }>(p.c, "submit_answer", { p_question_id: q.id, p_selected: [choice], p_client_elapsed_ms: mine.elapsed });
       submitMs.push(performance.now() - now);
       return reply.selected[0];
     };
