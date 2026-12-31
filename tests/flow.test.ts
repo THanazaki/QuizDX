@@ -48,7 +48,7 @@ const submit = (p: SupabaseClient, id: string, selected: unknown, ms: number | n
 describe("進行", () => {
   it("段階ごとに、公開してよい値だけを返す", async () => {
     const g = await game([short(1, "Q1"), short(1, "Q2"), short(2, "Q3")]);
-    const base = ["body", "id", "media", "number", "period_number", "time_limit_seconds"];
+    const base = ["body", "id", "media", "number", "period_number", "time_limit_seconds", "multiple", "correct_total"].sort();
     const keys = async (p: SupabaseClient) => Object.keys((await g.view(p)).question).sort();
 
     const id = await g.show("Q1");
@@ -186,8 +186,10 @@ describe("回答", () => {
   });
 
   it("複数正解は、過不足なく選んだ場合だけ正解とする", async () => {
-    const g = await game([short(1, "Q1", { correct_answers: ["a", "b"] })], 3);
+    const g = await game([short(1, "Q1", { correct_answers: ["a", "b"], multiple: true }), short(1, "Q2")], 3);
+    expect((await g.state()).questions[0]).toMatchObject({ multiple: true });
     const id = await g.show("Q1");
+    expect((await g.view(g.ps[0])).question).toMatchObject({ multiple: true, correct_total: 2 }); // 出題時から「正解は2つ」と知らせる
     await g.go("start_answering");
     await Promise.all([submit(g.ps[0], id, ["b", "a"], 0), submit(g.ps[1], id, ["a"], 0), submit(g.ps[2], id, ["a", "b", "c"], 0)]);
     await g.closeAfterDeadline();
@@ -364,29 +366,89 @@ describe("並べ替えクイズ", () => {
   const order = (body: string) =>
     short(1, body, { kind: "order", correct_answers: ["c", "a", "d", "b"] });
 
-  it("順番がすべて一致した最初の解答者がチャンピオンになり、分布は順番ごとに数える", async () => {
-    const g = await game([order("並べ替え")], 3);
+  /** 最終問題（1問）を終え、チャンピオンを p0 にする。そのあとのボーナスの出題に進める状態にする。 */
+  async function bonusGame(count = 3, finalAnswers: Answer[] = [["a", 10], ["b", 20], ["b", 30]]) {
+    const g = await game([short(1, "最終"), order("並べ替え")], count);
+    await round(g, "最終", finalAnswers.slice(0, count));
+    return g;
+  }
+
+  it("チャンピオンの答え→正解を1番目・2番目・3・4番目の順に公開。成績や生存・失格には影響しない", async () => {
+    const g = await bonusGame();
+    expect((await g.state()).bonus_question_id).toBeTruthy();
     const id = await g.show("並べ替え");
     await g.go("start_answering");
-    await expect(submit(g.ps[0], id, ["c"], 0)).rejects.toThrow("invalid_answer");
-    await submit(g.ps[0], id, ["a", "b", "c", "d"], 0); // 選択肢は同じでも順番が違う
-    await submit(g.ps[1], id, ["c", "a", "d", "b"], 20);
-    await submit(g.ps[2], id, ["c", "a", "d", "b"], 10);
-    await g.closeAfterDeadline();
-    expect((await g.view(g.ps[0])).question).not.toHaveProperty("correct_answers");
+    // 失格した人も含めて、全員が回答できる
+    await expect(submit(g.ps[1], id, ["c"], 0)).rejects.toThrow("invalid_answer");
+    await submit(g.ps[0], id, ["a", "b", "c", "d"], 5); // チャンピオン: 不正解
+    await submit(g.ps[1], id, ["c", "a", "d", "b"], 20); // 失格者: 正解
+    await submit(g.ps[2], id, ["c", "a", "d", "b"], 10); // 失格者: 正解
+    await g.closeAfterDeadline(false);
+    await g.go("show_distribution");
+    const shown = (await g.view(g.ps[1])).question;
+    expect(shown.champion_answer).toMatchObject({ nickname: "p0", selected: ["a", "b", "c", "d"] });
+    expect(shown).not.toHaveProperty("distribution");
+    expect(shown).not.toHaveProperty("correct_answers");
     await g.go("reveal_result");
-    await g.go("start_ranking");
-    await g.go("reveal_ranking");
-    const views = await Promise.all(g.ps.map(g.view));
-    expect(views.map((v) => v.question.my_correct)).toEqual([false, true, true]);
-    expect(views[0].outcome.champion.nickname).toBe("p2");
-    expect(views[0].question.distribution).toEqual([
-      { order: ["c", "a", "d", "b"], count: 2 }, { order: ["a", "b", "c", "d"], count: 1 },
-    ]);
+    const stage = async () => (await g.view(g.ps[1])).question;
+    expect((await stage()).correct_answers).toEqual([]);
+    await expect(g.go("finish_period")).rejects.toThrow("invalid_transition"); // 正解の公開が先
+    await expect(g.go("reveal_order_winners")).rejects.toThrow("invalid_transition");
+    await g.go("reveal_order_step");
+    expect((await stage()).correct_answers).toEqual(["c"]);
+    await g.go("reveal_order_step");
+    expect((await stage()).correct_answers).toEqual(["c", "a"]);
+    expect(await stage()).not.toHaveProperty("my_correct");
+    await g.go("reveal_order_step");
+    expect(await stage()).toMatchObject({ correct_answers: ["c", "a", "d", "b"], my_correct: true, champion_correct: false });
+    await expect(g.go("reveal_order_step")).rejects.toThrow("invalid_transition");
+    // チャンピオンが不正解なので、ほかの正解者を回答した順に公開できる
+    expect(await stage()).not.toHaveProperty("order_winners");
+    await g.go("reveal_order_winners");
+    expect((await stage()).order_winners.map((w: { nickname: string }) => w.nickname)).toEqual(["p1", "p2"]);
+    await expect(g.go("reveal_order_winners")).rejects.toThrow("invalid_transition");
+    await g.go("finish_period");
+    await g.go("finish_game");
+    // 総合成績には含めない（正解は最終問題の分だけ）
+    const { final } = await g.state();
+    expect(final.ranking.map((r: { nickname: string; correct_count: number }) => [r.nickname, r.correct_count])).toEqual([["p0", 1]]);
+  });
+
+  it("チャンピオンが正解なら、ほかの正解者の公開はできない。チャンピオンがいないピリオドでは出せない", async () => {
+    const g = await bonusGame(2);
+    const id = await g.show("並べ替え");
+    await g.go("start_answering");
+    await submit(g.ps[0], id, ["c", "a", "d", "b"], 5);
+    await g.closeAfterDeadline();
+    await g.go("reveal_result");
+    for (let i = 0; i < 3; i++) await g.go("reveal_order_step");
+    expect((await g.view(g.ps[0])).question).toMatchObject({ my_correct: true, champion_correct: true });
+    await expect(g.go("reveal_order_winners")).rejects.toThrow("invalid_transition");
+
+    const none = await bonusGame(2, [["b", 10], ["b", 20]]); // 全員不正解: チャンピオンなし
+    expect((await none.state()).bonus_question_id).toBeNull();
+    await expect(none.show("並べ替え")).rejects.toThrow("question_unavailable");
+  });
+
+  it("選択肢が2つの並べ替えは2回で公開する", async () => {
+    const two = short(1, "二つ", { kind: "order", correct_answers: ["b", "a"], choices: [{ id: "a", text: "A" }, { id: "b", text: "B" }] });
+    const g = await game([short(1, "最終"), two], 2);
+    await round(g, "最終", [["a", 10], ["b", 20]]);
+    await g.show("二つ");
+    await g.go("start_answering");
+    await g.closeAfterDeadline();
+    await g.go("reveal_result");
+    await g.go("reveal_order_step");
+    expect((await g.view(g.ps[0])).question.correct_answers).toEqual(["b"]);
+    await g.go("reveal_order_step");
+    expect((await g.view(g.ps[0])).question.correct_answers).toEqual(["b", "a"]);
+    await expect(g.go("reveal_order_step")).rejects.toThrow("invalid_transition");
   });
 
   it.each([
-    ["ピリオドの最後でない", [order("x"), short(1, "y")], "order_not_last"],
+    ["ピリオドの最後でない", [short(1, "z"), order("x"), short(1, "y")], "order_not_last"],
+    ["最終問題がない", [order("x")], "order_not_last"],
+    ["複数正解の指定がない", [short(1, "x", { correct_answers: ["a", "b"] })], "invalid_question"],
     ["正解に順番の抜けがある", [short(1, "x", { kind: "order", correct_answers: ["a"] })], "invalid_question"],
     ["種類が不明", [short(1, "x", { kind: "other" })], "invalid_question"],
   ])("保存を拒否する: %s", async (_, questions, code) => {
