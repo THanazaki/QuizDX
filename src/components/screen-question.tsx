@@ -5,7 +5,7 @@ import type { SessionQuestion, SessionState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
 import { useEffect, useState } from "react";
-import { EliminatedList, PressRanking, REASON } from "./results";
+import { BonusTable, EliminatedList, PressRanking, REASON } from "./results";
 import { MediaView } from "./media";
 import { useFinalShown } from "./play-question";
 import { ScreenPeriodEnd } from "./screen-results";
@@ -23,6 +23,8 @@ export function ScreenQuestion({ state, question: q }: { state: Clocked<SessionS
   }
   // 押した順は、問題とは別の画面に出す
   if (state.status === "result" && state.ranking && state.outcome) return <ScreenRanking state={state} question={q} />;
+  // 並べ替えは、チャンピオンの答えの表示からあとは、答えと正解の表を全画面で出す
+  if (bonus && q.champion_answer && (state.status === "showing_distribution" || state.status === "result")) return <ScreenBonus state={state} question={q} />;
   const many = (q.choices?.length ?? 0) > 4;
   return (
     <main className="flex min-h-dvh flex-col gap-[1.8vh] p-[3vh]">
@@ -68,7 +70,6 @@ export function ScreenQuestion({ state, question: q }: { state: Clocked<SessionS
               );
             })}
           </ol>
-          {bonus && <BonusPanel state={state} question={q} />}
           {/* 複数正解の問題は、分布は通常どおり出し、正解発表のあとに正解した人数を出す */}
           {q.multiple && state.status === "result" && q.correct_count !== undefined && (
             <p data-testid="correct-people" className="pop text-center text-[6vh] font-bold text-emerald-300">正解：{q.correct_count}人</p>
@@ -136,61 +137,32 @@ function ScreenRanking({ state, question: q }: { state: SessionState; question: 
 }
 
 /** ボーナス（並べ替え）: チャンピオンの答え → 正解を1番目・2番目・3/4番目の順に公開 → ほかの正解者。 */
-function BonusPanel({ state, question: q }: { state: SessionState; question: SessionQuestion }) {
+function ScreenBonus({ state, question: q }: { state: SessionState; question: SessionQuestion }) {
   const choices = q.choices ?? [];
-  const champ = q.champion_answer;
-  const text = (id: string) => {
-    const i = choices.findIndex((c) => c.id === id);
-    return `${choiceLabel("order", i)}. ${choices[i]?.text ?? ""}`;
-  };
-  if (state.status === "answer_closed" || state.status === "answering" || !champ) return null;
-  const revealed = q.correct_answers ?? [];
-  const step = q.order_step ?? 0;
-  const total = q.order_total ?? 3;
+  const champ = q.champion_answer!;
+  const done = (q.order_step ?? 0) >= (q.order_total ?? 3);
   return (
-    <div className="flex flex-col gap-[1.5vh] text-[3.6vh]">
-      <p data-testid="champion-answer" className="text-center">
-        👑 ピリオドチャンピオン <strong className="text-amber-300">{champ.nickname}</strong> の答え:{" "}
-        {champ.answered ? (
-          <strong data-testid="champion-order">
-            {champ.selected.map((id, i) => {
-              const mark = state.status !== "result" || revealed[i] === undefined ? "" : revealed[i] === id ? " ✓" : " ✗";
-              return (
-                <span key={id}>
-                  {i > 0 && " → "}
-                  {choiceLabel("order", choices.findIndex((c) => c.id === id))}
-                  <span className={mark === " ✓" ? "text-emerald-300" : "text-rose-400"}>{mark}</span>
-                </span>
-              );
-            })}
-          </strong>
-        ) : <strong>未回答</strong>}
+    <main className="flex min-h-dvh flex-col gap-[2vh] p-[3vh]">
+      <p data-testid="bonus-flag" className="text-[3vh] text-slate-300">ピリオド {q.period_number}・ボーナス問題（全員参加）</p>
+      <h1 className="text-[4.5vh] leading-tight font-bold break-words">{q.body}</h1>
+      <p data-testid="champion-answer" className="text-center text-[4vh]">
+        👑 ピリオドチャンピオン <strong className="text-amber-300">{champ.nickname}</strong> の答え{!champ.answered && "：未回答"}
       </p>
-      {state.status === "result" && (
-        <>
-          <ol data-testid="order-slots" className="grid grid-cols-2 gap-x-[4vh] gap-y-[1vh]">
-            {choices.map((_, i) => (
-              <li key={i} className={revealed[i] ? "reveal font-bold text-emerald-300" : "text-slate-500"}>
-                {i + 1}番目: {revealed[i] ? text(revealed[i]) : "？"}
-                {revealed[i] && q.choice_notes?.[revealed[i]] && (
-                  <span data-testid="choice-note" className="reveal block text-[2.8vh] font-normal text-slate-200">{q.choice_notes[revealed[i]]}</span>
-                )}
-              </li>
-            ))}
-          </ol>
-          {step >= total && q.champion_correct !== undefined && (
-            <p data-testid="champion-verdict" className="reveal text-center text-[5vh] font-bold">
-              {q.champion_correct ? "👑 チャンピオンは正解！" : "チャンピオンは不正解…"}
-            </p>
-          )}
-          {q.order_winners && (
-            <p data-testid="order-winners" className="reveal text-center">
-              正解者（回答順）: {q.order_winners.length === 0 ? "なし" : q.order_winners.slice(0, 10).map((w) => w.nickname).join("、")}
-              {q.order_winners.length > 10 && ` ほか${q.order_winners.length - 10}人`}
-            </p>
-          )}
-        </>
+      <div className={`mx-auto my-auto w-full max-w-[160vh] ${choices.length > 4 ? "text-[2.8vh]" : state.status === "result" ? "text-[3.6vh]" : "text-[4.5vh]"}`}>
+        <BonusTable choices={choices} champion={champ} notes={q.choice_notes}
+          correct={state.status === "result" ? q.correct_answers ?? [] : undefined} />
+      </div>
+      {state.status === "result" && done && q.champion_correct !== undefined && (
+        <p data-testid="champion-verdict" className="reveal text-center text-[5vh] font-bold">
+          {q.champion_correct ? "👑 チャンピオンは正解！" : "チャンピオンは不正解…"}
+        </p>
       )}
-    </div>
+      {q.order_winners && (
+        <p data-testid="order-winners" className="reveal text-center text-[3.2vh]">
+          正解者（回答順）: {q.order_winners.length === 0 ? "なし" : q.order_winners.slice(0, 10).map((w) => w.nickname).join("、")}
+          {q.order_winners.length > 10 && ` ほか${q.order_winners.length - 10}人`}
+        </p>
+      )}
+    </main>
   );
 }

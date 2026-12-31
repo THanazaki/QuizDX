@@ -80,22 +80,24 @@ test("複数正解の最終問題のあと、並べ替え（ボーナス）を�
   await expect(status).toHaveText("回答締切", { timeout: 25_000 });
   await host.getByRole("button", { name: "ピリオドチャンピオンの答えを表示" }).click();
   await expect(screen.getByTestId("champion-answer")).toContainText("たろう");
-  await expect(screen.getByTestId("champion-answer")).toContainText("A → B → D → C");
-  await expect(screen.getByTestId("order-slots")).toHaveCount(0);
+  const rows = screen.getByTestId("order-row");
+  await expect(screen.getByTestId("champion-cell")).toHaveText(["A. 大阪", "B. 札幌", "D. 仙台", "C. 那覇"]);
+  await expect(screen.getByTestId("correct-cell")).toHaveCount(0);
   await host.getByRole("button", { name: "正解発表" }).click();
-  await expect(screen.getByTestId("order-slots")).toContainText("1番目: ？");
+  await expect(screen.getByTestId("correct-cell")).toHaveText(["？", "？", "？", "？"]);
+  await expect(screen.getByTestId("champion-cell")).toHaveText(["A", "B", "D", "C"]);
   await host.getByRole("button", { name: "1番目の正解を表示" }).click();
-  await expect(screen.getByTestId("order-slots")).toContainText("1番目: B. 札幌");
-  await expect(screen.getByTestId("champion-order")).toContainText("A ✗"); // 公開した位置ごとに、チャンピオンの答えの正誤を示す
+  await expect(rows.nth(0).getByTestId("correct-cell")).toContainText("B. 札幌");
+  await expect(rows.nth(0).getByTestId("champion-cell")).toHaveText("A✗"); // 公開した位置ごとに、チャンピオンの答えの正誤を示す
   await expect(screen.getByTestId("choice-note")).toHaveText("札幌は北海道"); // 公開した位置の補足だけ
   await expect(screen.getByText("仙台は東北")).toHaveCount(0);
-  await expect(screen.getByTestId("order-slots")).toContainText("2番目: ？");
+  await expect(rows.nth(1).getByTestId("correct-cell")).toHaveText("？");
   await host.getByRole("button", { name: "2番目の正解を表示" }).click();
-  await expect(screen.getByTestId("order-slots")).toContainText("2番目: D. 仙台");
-  await expect(screen.getByTestId("order-slots")).toContainText("3番目: ？");
+  await expect(rows.nth(1).getByTestId("correct-cell")).toContainText("D. 仙台");
+  await expect(rows.nth(2).getByTestId("correct-cell")).toHaveText("？");
   await expect(jiro.getByTestId("bonus-result")).toHaveCount(0);
   await host.getByRole("button", { name: /^3番目以降の正解を表示$/ }).click();
-  await expect(screen.getByTestId("order-slots")).toContainText("4番目: C. 那覇");
+  await expect(rows.nth(3).getByTestId("correct-cell")).toContainText("C. 那覇");
   await expect(screen.getByTestId("champion-verdict")).toContainText("不正解");
   await expect(host.getByTestId("host-champion-verdict")).toContainText("不正解");
   await expect(jiro.getByTestId("bonus-champion")).toContainText("不正解");

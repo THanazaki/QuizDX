@@ -1,4 +1,6 @@
-import type { EliminationReason, FinalResult, Outcome, Ranking } from "@/lib/types";
+import { choiceLabel } from "@/lib/choices";
+import type { Choice, EliminationReason, FinalResult, Outcome, Ranking } from "@/lib/types";
+import { MediaView } from "./media";
 
 export const REASON: Record<EliminationReason, string> = {
   wrong: "不正解",
@@ -71,5 +73,59 @@ export function RankingTable({ final, limit = Infinity }: { final: FinalResult; 
         ))}
       </tbody>
     </table>
+  );
+}
+
+/**
+ * 並べ替え（ボーナス）の、順番ごとの表。上から1番目。
+ * `correct` がない間（チャンピオンの答えの表示時）は、記号の横に選択肢の名前を出す。
+ * 正解発表からは、チャンピオンの記号だけを残し、右に正解の記号・名前・解説を出す（未公開の位置は「？」）。
+ */
+export function BonusTable({ choices, champion, correct, notes = {} }: {
+  choices: Choice[];
+  champion: { selected: string[]; answered: boolean };
+  correct?: string[];
+  notes?: Record<string, string | undefined>;
+}) {
+  const find = (id: string) => choices.findIndex((c) => c.id === id);
+  const name = (id: string) => {
+    const c = choices[find(id)];
+    return (
+      <>
+        {c?.text}
+        {c?.media && <MediaView media={c.media} className="ml-[0.4em] inline-block h-[1.6em] align-middle" />}
+      </>
+    );
+  };
+  const columns = correct ? "grid-cols-[3.5em_3em_1fr]" : "grid-cols-[3.5em_1fr]";
+  return (
+    <div className="flex w-full flex-col gap-[0.3em] text-left">
+      <div aria-hidden className={`grid ${columns} gap-[0.6em] text-[0.7em] text-slate-400`}>
+        <span />
+        {correct ? <><span className="text-center">👑</span><span>正解</span></> : <span>チャンピオンの答え</span>}
+      </div>
+      <ol data-testid="order-rows" className="flex flex-col gap-[0.3em]">
+        {choices.map((_, i) => {
+          const picked = champion.answered ? champion.selected[i] : undefined;
+          const right = correct?.[i];
+          return (
+            <li key={i} data-testid="order-row" className={`grid ${columns} items-center gap-[0.6em] rounded-xl bg-slate-800 px-[0.6em] py-[0.25em]`}>
+              <span className="text-slate-400 tabular-nums">{i + 1}番目</span>
+              <span data-testid="champion-cell" className={`font-bold break-all ${correct ? "text-center" : ""} ${right ? (right === picked ? "text-emerald-300" : "text-rose-400") : ""}`}>
+                {picked ? choiceLabel("order", find(picked)) : "—"}
+                {right && picked && (right === picked ? "✓" : "✗")}
+                {!correct && picked && <>. {name(picked)}</>}
+              </span>
+              {correct && (
+                <span data-testid="correct-cell" className={`flex min-w-0 flex-wrap items-baseline gap-x-[0.8em] break-all ${right ? "reveal font-bold text-emerald-300" : "text-slate-500"}`}>
+                  {right ? <span>{choiceLabel("order", find(right))}. {name(right)}</span> : "？"}
+                  {right && notes[right] && <span data-testid="choice-note" className="min-w-0 text-[0.75em] font-normal text-slate-200">{notes[right]}</span>}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

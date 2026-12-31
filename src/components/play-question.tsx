@@ -8,7 +8,7 @@ import type { FinalResult, SessionQuestion, SessionState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useReached, useRemaining } from "@/lib/use-remaining";
 import { MediaView } from "./media";
-import { REASON } from "./results";
+import { BonusTable, REASON } from "./results";
 import { ErrorText } from "./ui";
 
 type Props = {
@@ -235,26 +235,18 @@ export function PlayFinal({ final, me }: { final: FinalResult; me: Props["me"] }
 /** ボーナス（並べ替え）の、チャンピオンの答えと、司会者の操作で先頭から公開される正解。 */
 function BonusOutcome({ question: q, me, status }: { question: SessionQuestion; me: Props["me"]; status: SessionState["status"] }) {
   const choices = q.choices ?? [];
-  const label = (id: string) => `${choiceLabel("order", choices.findIndex((c) => c.id === id))}. ${choices.find((c) => c.id === id)?.text || ""}`;
   const revealed = q.correct_answers ?? [];
   const complete = q.my_correct !== undefined;
   return (
     <div data-testid="bonus-outcome" className="my-auto flex flex-col gap-4 text-center">
       {q.champion_answer && (
-        <p>ピリオドチャンピオン <strong className="break-all text-amber-300">{q.champion_answer.nickname}</strong> の答え:{" "}
-          <strong>{q.champion_answer.answered ? orderLabel(choices, q.champion_answer.selected) : "未回答"}</strong></p>
+        <>
+          <p>ピリオドチャンピオン <strong className="break-all text-amber-300">{q.champion_answer.nickname}</strong> の答え{!q.champion_answer.answered && "：未回答"}</p>
+          <BonusTable choices={choices} champion={q.champion_answer} notes={q.choice_notes} correct={status === "result" ? revealed : undefined} />
+        </>
       )}
       <p>あなたの回答: <strong>{answerText("order", choices, q.my_answer?.selected) || "なし"}</strong></p>
       {status === "showing_distribution" && <p className="text-lg">正解発表をお待ちください</p>}
-      {status === "result" && (
-        <ol className="flex flex-col gap-1 text-left">
-          {Array.from({ length: choices.length }, (_, i) => (
-            <li key={i}>{i + 1}番目: <strong className="text-emerald-300">{revealed[i] ? label(revealed[i]) : "？"}</strong>
-              {revealed[i] && q.choice_notes?.[revealed[i]] && <span data-testid="choice-note" className="block text-sm text-slate-300">{q.choice_notes[revealed[i]]}</span>}
-            </li>
-          ))}
-        </ol>
-      )}
       {q.champion_correct !== undefined && (
         <p data-testid="bonus-champion">ピリオドチャンピオンは <strong className={q.champion_correct ? "text-emerald-300" : "text-rose-300"}>{q.champion_correct ? "正解" : "不正解"}</strong></p>
       )}

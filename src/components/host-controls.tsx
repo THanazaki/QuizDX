@@ -7,7 +7,7 @@ import type { HostState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
 import { DistributionChart } from "./distribution-chart";
-import { EliminatedList, PressRanking, RankingTable } from "./results";
+import { BonusTable, EliminatedList, PressRanking, RankingTable } from "./results";
 import { ErrorText } from "./ui";
 
 const STATUS = {
@@ -208,13 +208,10 @@ export function HostControls({ state, refresh, busy, error, go }: {
           ピリオドチャンピオン: <span className={state.bonus.champion_correct ? "text-emerald-300" : "text-rose-300"}>{state.bonus.champion_correct ? "正解" : "不正解"}</span>
         </p>
       )}
-      {status === "result" && question?.kind === "order" && question.choices.some((c) => c.note) && (
-        <ul className="rounded-lg bg-slate-900 px-3 py-2 text-sm">
-          {question.correct_answers.map((id, i) => {
-            const c = question.choices.find((x) => x.id === id);
-            return c?.note ? <li key={id}>{i + 1}番目（{c.text || "画像"}）: {c.note}</li> : null;
-          })}
-        </ul>
+      {(status === "showing_distribution" || status === "result") && question?.kind === "order" && state.bonus?.champion_answer && (
+        <BonusTable choices={question.choices} champion={state.bonus.champion_answer}
+          correct={status === "result" ? question.correct_answers : undefined}
+          notes={Object.fromEntries(question.choices.map((c) => [c.id, c.note]))} />
       )}
       {state.bonus?.order_winners && status === "result" && (
         <p className="text-sm text-slate-300">ほかの正解者（回答順）: {state.bonus.order_winners.map((w) => w.nickname).join("、") || "なし"}</p>
