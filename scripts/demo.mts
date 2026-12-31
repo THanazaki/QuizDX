@@ -128,6 +128,7 @@ type HostState = {
   server_now: string;
   next_period_number: number | null;
   ranking_pending?: boolean;
+  ranking_started?: boolean;
   questions: { id: string; body: string; period_number: number; presented: boolean }[];
   current?: { deadline_at: string; grace_ms: number };
   outcome?: { eliminated: { nickname: string }[]; champion?: { nickname: string } | null };
@@ -158,8 +159,9 @@ async function autoHost(c: SupabaseClient) {
       await sleep(6000);
       await go("reveal_result");
     } else if (s.status === "result" && s.ranking_pending) {
-      await sleep(5000);
-      await go("reveal_ranking"); // 最遅（最終問題は最速）の発表
+      await sleep(s.ranking_started ? 12000 : 5000);
+      // 押した順を1人ずつ表示し、最後の1人（最遅。最終問題は最速）を発表する
+      await go(s.ranking_started ? "reveal_ranking" : "start_ranking");
     } else {
       if (s.status === "result") console.log(`失格: ${s.outcome!.eliminated.map((e) => e.nickname).join("、") || "なし"}`);
       if (s.status === "result" && s.outcome!.champion) console.log(`チャンピオン: ${s.outcome!.champion.nickname}`);

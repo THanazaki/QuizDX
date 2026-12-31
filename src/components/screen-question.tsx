@@ -40,8 +40,8 @@ export function ScreenQuestion({ state, question: q }: { state: Clocked<SessionS
           <DistributionChart kind={q.kind} choices={q.choices} distribution={q.distribution} correct={q.correct_answers} />
         </div>
       )}
-      {state.status === "result" && state.outcome && (
-        <div className="reveal my-auto flex flex-col gap-[2vh] text-[3vh]" style={{ animationDelay: "0.8s" }}>
+      {state.status === "result" && state.outcome && (!state.outcome.pending || state.ranking) && (
+        <div className="my-auto flex flex-col gap-[2vh] text-[3vh]">
           {state.ranking && <div className="text-[2.8vh]"><PressRanking ranking={state.ranking} columns /></div>}
           <EliminatedList eliminated={state.outcome.eliminated} limit={state.outcome.eliminated.length > 12 ? 3 : undefined} />
         </div>

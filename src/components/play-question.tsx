@@ -161,7 +161,7 @@ function Outcome({ state, question: q, me }: { state: SessionState; question: Se
         <div data-testid="outcome" className={`reveal rounded-2xl px-4 py-6 ${eliminated ? "bg-rose-800" : state.outcome?.pending ? "bg-slate-700" : "bg-emerald-700"}`}>
           <p className="text-4xl font-bold">{q.my_correct ? "○ 正解" : q.my_answer ? "× 不正解" : "未回答"}</p>
           <p className="mt-3 text-lg font-bold">
-            {eliminated ? `失格（${REASON[eliminated.reason]}）` : state.outcome?.pending ? (q.is_final_of_period ? "最速の人の発表をお待ちください" : "最遅の人の発表をお待ちください") : "生き残りました！"}
+            {eliminated ? `失格（${REASON[eliminated.reason]}）` : state.outcome?.pending ? "結果の発表をお待ちください" : "生き残りました！"}
           </p>
         </div>
       )}

@@ -66,6 +66,7 @@ test("同じセッションの3画面が、全状態とリロード後で一致�
       await expect(screen.getByTestId("choice-a")).toContainText("✓ 正解", soon);
       await expect(play.getByTestId("outcome")).toContainText("正解", soon);
     });
+    await host.getByRole("button", { name: "最初に押した10人を表示" }).click();
     await host.getByRole("button", { name: "最速の人を発表" }).click();
     await host.getByRole("button", { name: "ピリオドを終了" }).click();
     await both(async () => {

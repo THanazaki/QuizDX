@@ -3,7 +3,7 @@
 ## 状態遷移
 締切後は、回答した人数だけを出し（`answer_count` は回答受付中から公開端末に出す）、分布は司会者が表示する。タイマーは `0` を表示する。
 
-正解発表（`result`）のあと、押した順を発表する。`ranking_pending` が true の間は、`show_question` と `finish_period` を拒否する。
+正解発表（`result`）では**正解だけ**を出す。失格者・押した順・チャンピオンは、司会者が `start_ranking` を押すまで端末に送らない（個人の○×は本人の端末に出る）。`start_ranking` のあと、最後の1人を除く最大10人を端末が1秒ごとに1人ずつ表示し、残りの1人は `reveal_ranking` で発表する。`ranking_pending` が true の間は、`show_question` と `finish_period` を拒否する。
 - 最終問題以外: 正解者が2人以上のとき、正解者の中で最後に押した10人を**早い順**に出す。最遅の1人は、司会者が `reveal_ranking` するまで端末に送らない。最遅の失格、それによるチャンピオン、生存人数、本人の生存表示も同様に伏せる。
 - 最終問題: 正解者が1人以上のとき、最初に押した10人を**遅い順**に出す。最速の1人（チャンピオン）は、`reveal_ranking` まで送らない。
 
@@ -15,6 +15,7 @@ stateDiagram-v2
   answering --> answer_closed: close_answering（締切＋猶予の後。司会者端末が自動で要求）
   answer_closed --> showing_distribution: show_distribution（司会者が分布を表示）
   showing_distribution --> result: reveal_result（判定を確定）
+  result --> result: start_ranking（押した順の表示。司会者）
   result --> result: reveal_ranking（最遅／最速の発表。司会者）
   result --> question_preview: show_question（ピリオド継続）
   result --> period_finished: finish_period（ピリオド終了条件を満たす）

@@ -85,7 +85,7 @@ describe("進行", () => {
 
   it("最後まで進行でき、許可していない遷移は拒否する", async () => {
     const g = await game([short(1, "Q1"), short(1, "最終"), short(2, "Q3")]);
-    for (const fn of ["start_answering", "close_answering", "show_distribution", "reveal_result", "reveal_ranking", "finish_period", "finish_game"]) {
+    for (const fn of ["start_answering", "close_answering", "show_distribution", "reveal_result", "start_ranking", "reveal_ranking", "finish_period", "finish_game"]) {
       await expect(g.go(fn)).rejects.toThrow("invalid_transition");
     }
     await expect(g.show("Q3")).rejects.toThrow("question_unavailable");
@@ -207,7 +207,9 @@ async function round(g: Game, body: string, answers: Answer[]) {
   for (const [i, a] of answers.entries()) if (a) await submit(g.ps[i], id, [a[0]], a[1]);
   await g.closeAfterDeadline();
   const s = await g.go("reveal_result");
-  return s.ranking_pending ? g.go("reveal_ranking") : s; // 最遅（最終問題は最速）の発表
+  if (!s.ranking_pending) return s;
+  await g.go("start_ranking"); // 最後の1人を除いて押した順を表示
+  return g.go("reveal_ranking"); // 最遅（最終問題は最速）の発表
 }
 const summary = (s: { outcome: { eliminated: { nickname: string; reason: string }[]; champion?: { nickname: string } | null } }) => ({
   eliminated: Object.fromEntries(s.outcome.eliminated.map((e) => [e.nickname, e.reason])),
@@ -262,6 +264,7 @@ describe("判定", () => {
     const twice = await Promise.all([1, 2].map(() => call(g.host, "reveal_result", args)));
     expect(twice.map(summary)).toEqual(Array(2).fill({ champion: "p1", eliminated: { p0: "wrong" } }));
     await expect(g.go("finish_period")).rejects.toThrow("invalid_transition"); // 最速の発表が先
+    await g.go("start_ranking");
     await g.go("reveal_ranking");
     await g.go("finish_period");
 
@@ -290,6 +293,13 @@ describe("判定", () => {
     const s = await g.go("reveal_result");
     expect(s.ranking_pending).toBe(true);
     expect(s.outcome.eliminated.map((e: { nickname: string }) => e.nickname)).toEqual(["p2"]); // 司会者には見える
+    // 正解発表では正解だけを出す。押した順は、司会者が表示するまで返さない
+    const first = await g.view(g.ps[2]);
+    expect(first).not.toHaveProperty("ranking");
+    expect(first.outcome).toMatchObject({ pending: true, eliminated: [] });
+    await expect(g.go("reveal_ranking")).rejects.toThrow("invalid_transition");
+    await g.go("start_ranking");
+    await expect(g.go("start_ranking")).rejects.toThrow("invalid_transition");
     const v = await g.view(g.ps[2]);
     expect(v.outcome).toMatchObject({ pending: true, eliminated: [] });
     expect(v.outcome).not.toHaveProperty("champion");
@@ -316,7 +326,13 @@ describe("判定", () => {
     await submit(g.ps[2], id, ["b"], 5);
     await g.closeAfterDeadline();
     await g.go("reveal_result");
+    const first = await g.view(g.ps[0]);
+    expect(first).not.toHaveProperty("ranking");
+    expect(first.outcome.eliminated).toEqual([]); // 不正解の人も、押した順の表示まで伏せる
+    expect((await g.view(g.ps[2])).me.standing).toBe("alive");
+    await g.go("start_ranking");
     const v = await g.view(g.ps[0]);
+    expect(v.outcome.eliminated).toMatchObject([{ nickname: "p2", reason: "wrong" }]);
     expect(v.ranking).toMatchObject({ kind: "fastest", pending: true });
     expect(v.ranking.entries.map((e: { nickname: string }) => e.nickname)).toEqual(["p1"]);
     expect(v.outcome).not.toHaveProperty("champion");
@@ -357,6 +373,7 @@ describe("並べ替えクイズ", () => {
     await g.closeAfterDeadline();
     expect((await g.view(g.ps[0])).question).not.toHaveProperty("correct_answers");
     await g.go("reveal_result");
+    await g.go("start_ranking");
     await g.go("reveal_ranking");
     const views = await Promise.all(g.ps.map(g.view));
     expect(views.map((v) => v.question.my_correct)).toEqual([false, true, true]);

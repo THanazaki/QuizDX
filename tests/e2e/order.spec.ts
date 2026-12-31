@@ -58,6 +58,7 @@ test("ピリオドの最後に並べ替えクイズを出題して回答でき�
   await expect(screen.getByText("B → D → A → C")).toBeVisible();
   await expect(screen.getByTestId("correct-order")).toHaveCount(0);
   await host.getByRole("button", { name: "正解発表" }).click();
+  await host.getByRole("button", { name: "最初に押した10人を表示" }).click();
   await host.getByRole("button", { name: "最速の人を発表" }).click();
   await expect(screen.getByTestId("correct-order")).toContainText("B → D → A → C（1人）");
   await expect(player.getByTestId("outcome")).toContainText("正解");

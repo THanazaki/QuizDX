@@ -258,6 +258,8 @@ for (const [ri, r] of rounds.entries()) {
   // 最遅（最終問題は最速）の発表。発表前は、端末に失格者もチャンピオンも届かない
   let revealed = result;
   if (result.s.ranking_pending) {
+    const started = await go("start_ranking");
+    await waitAll(started.s.version, started.at, "押した順の表示");
     revealed = await go("reveal_ranking");
     await waitAll(revealed.s.version, revealed.at, "最遅・最速の発表");
   }

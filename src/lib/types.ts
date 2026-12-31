@@ -92,6 +92,8 @@ export type HostState = {
   /** デモモードの架空の参加者の人数。0ならデモではない。 */
   demo_count: number;
   ranking_pending: boolean;
+  /** 押した順の表示を始めたか。始めるまでは、正解だけが公開端末に出る。 */
+  ranking_started: boolean;
   ranking?: Ranking;
   status: SessionStatus;
   version: number;

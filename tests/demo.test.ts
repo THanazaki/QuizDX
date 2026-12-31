@@ -27,7 +27,10 @@ describe("デモモード", () => {
       }
       await go("show_distribution");
       await go("reveal_result");
-      if (s.ranking_pending) await go("reveal_ranking");
+      if (s.ranking_pending) {
+        await go("start_ranking");
+        await go("reveal_ranking");
+      }
       ended = s.outcome.period_ended;
     }
     expect(ended).toBe(true);

@@ -90,7 +90,13 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
 
   await host.getByRole("button", { name: "正解発表" }).click();
   await expect(screen.getByTestId("choice-a")).toContainText("✓ 正解");
-  // 最遅の人は、司会者が発表するまで伏せる。最後に押した正解者3人のうち、先に2人を早い順に出す
+  // 正解発表では正解だけを出す。失格者と押した順は、司会者の操作まで出さない
+  await expect(screen.getByTestId("eliminated")).toHaveCount(0);
+  await expect(screen.getByTestId("press-ranking")).toHaveCount(0);
+  await expect(jiro.getByTestId("outcome")).toContainText("不正解");
+  await expect(screen.getByTestId("alive-count")).toHaveText("4");
+  await host.getByRole("button", { name: "最後に押した10人を表示" }).click();
+  // 最後に押した正解者3人のうち、先に2人を早い順に1人ずつ出す。最遅の人は司会者が発表するまで伏せる
   await expect(jiro.getByTestId("outcome")).toContainText("失格（不正解）");
   await expect(screen.getByTestId("eliminated")).toContainText("失格 1人");
   await expect(screen.getByTestId("press-ranking")).toContainText("たろう");
@@ -122,7 +128,9 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
   await expect(screen.getByText(/最終問題/)).toHaveCount(0);
   await host.getByRole("button", { name: "正解発表" }).click();
   await expect(screen.getByText(/最終問題でした/)).toBeVisible();
-  // 最終問題は最速の人を司会者が発表するまで、チャンピオンも伏せる
+  // 最終問題は、最初に押した10人を表示してから、最速の人を司会者が発表するまで、チャンピオンも伏せる
+  await expect(screen.getByTestId("press-ranking")).toHaveCount(0);
+  await host.getByRole("button", { name: "最初に押した10人を表示" }).click();
   await expect(screen.getByTestId("press-pending")).toBeVisible();
   await expect(taro.getByText("あなたがピリオドチャンピオンです")).toHaveCount(0);
   await host.getByRole("button", { name: "最速の人を発表" }).click();

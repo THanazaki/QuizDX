@@ -124,7 +124,12 @@ export function HostControls({ state, refresh, busy, error, go }: {
       )}
       {status === "answer_closed" && <button className="btn" disabled={busy} onClick={() => go("show_distribution")}>分布を表示</button>}
       {status === "showing_distribution" && <button className="btn" disabled={busy} onClick={() => go("reveal_result")}>正解発表</button>}
-      {status === "result" && state.ranking_pending && (
+      {status === "result" && state.ranking_pending && !state.ranking_started && (
+        <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("start_ranking")}>
+          {state.ranking?.kind === "fastest" ? "最初に押した10人を表示" : "最後に押した10人を表示"}
+        </button>
+      )}
+      {status === "result" && state.ranking_pending && state.ranking_started && (
         <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("reveal_ranking")}>
           {state.ranking?.kind === "fastest" ? "最速の人を発表" : "最遅の人を発表"}
         </button>
