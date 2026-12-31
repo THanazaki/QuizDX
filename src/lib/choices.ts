@@ -19,3 +19,7 @@ export function answerText(kind: QuestionKind | undefined, choices: Choice[] = [
 export const SHORT_LIMIT_SECONDS = 10;
 export const shortLimitNotice = (seconds: number | undefined) =>
   seconds !== undefined && seconds < SHORT_LIMIT_SECONDS ? `${seconds}秒でお答えください` : null;
+
+/** 複数正解の問題の案内。個数が決まっていれば「正解は○つ」。 */
+export const multipleNotice = (q: { multiple?: boolean; correct_total?: number | null }) =>
+  q.multiple ? (q.correct_total ? `正解は${q.correct_total}つ` : "正解は複数あります") : null;

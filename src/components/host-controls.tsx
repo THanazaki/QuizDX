@@ -123,7 +123,9 @@ export function HostControls({ state, refresh, busy, error, go }: {
           <p>回答 <strong data-testid="answered" className="text-6xl tabular-nums">{current.answers.length}</strong> / {current.alive_count}人</p>
         </div>
       )}
-      {status === "answer_closed" && <button className="btn" disabled={busy} onClick={() => go("show_distribution")}>分布を表示</button>}
+      {status === "answer_closed" && (
+        <button className="btn" disabled={busy} onClick={() => go("show_distribution")}>{question?.kind === "order" ? "ピリオドチャンピオンの答えを表示" : "分布を表示"}</button>
+      )}
       {(status === "answer_closed" || status === "showing_distribution") && question?.correct_unset && (
         <CorrectPicker question={question} busy={busy} go={go} />
       )}
@@ -140,7 +142,20 @@ export function HostControls({ state, refresh, busy, error, go }: {
           {state.ranking?.kind === "fastest" ? "最速の人を発表" : "最遅の人を発表"}
         </button>
       )}
-      {status === "result" && !state.ranking_pending && period === null && (
+      {status === "result" && state.bonus_pending && (
+        <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("reveal_order_step")}>
+          {bonusStepLabel(state.order_step, question?.choices.length ?? 4)}
+        </button>
+      )}
+      {status === "result" && question?.kind === "order" && !state.bonus_pending && state.bonus?.champion_correct === false && !state.order_winners_shown && (
+        <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("reveal_order_winners")}>ほかの正解者全員を表示</button>
+      )}
+      {status === "result" && state.bonus_question_id && (
+        <p className="rounded-lg bg-indigo-950 px-4 py-3 text-indigo-100">
+          ボーナス問題（並べ替え）を出題できます。問題リストの「出題」を押してください。出さない場合は「ピリオドを終了」を押します。
+        </p>
+      )}
+      {status === "result" && !state.ranking_pending && !state.bonus_pending && period === null && (
         <>
           <p className="rounded-lg bg-indigo-950 px-4 py-3 text-indigo-100">
             ピリオド {question?.period_number} は終了しました。{hasNextPeriod ? "次のピリオドの問題は、「ピリオドを終了」を押すと選べます。次のピリオドでは全員が復活します。" : "「ピリオドを終了」のあと、総合結果を発表できます。"}
@@ -188,6 +203,9 @@ export function HostControls({ state, refresh, busy, error, go }: {
           {state.final.top_count - state.final.revealed}位を表示
         </button>
       )}
+      {state.bonus?.order_winners && status === "result" && (
+        <p className="text-sm text-slate-300">ほかの正解者（回答順）: {state.bonus.order_winners.map((w) => w.nickname).join("、") || "なし"}</p>
+      )}
       {state.final && (
         <div className="max-h-[60vh] overflow-y-auto" tabIndex={0} role="region" aria-label="総合順位">
           <RankingTable final={state.final} />
@@ -197,20 +215,33 @@ export function HostControls({ state, refresh, busy, error, go }: {
   );
 }
 
-/** 正解を後で決める問題は、回答の締切後に、司会者が正解を選ぶ。 */
+/** 正解を後で決める問題は、回答の締切後に、司会者が正解を選ぶ（複数正解の問題は、複数選んで決定する）。 */
 function CorrectPicker({ question, busy, go }: { question: HostState["questions"][number]; busy: boolean; go: Go }) {
   const chosen = question.correct_answers;
+  const [picked, setPicked] = useState<string[]>([]);
+  const multiple = Boolean(question.multiple);
+  const on = multiple ? picked : chosen;
   return (
     <div data-testid="correct-picker" className="flex flex-col gap-2 rounded-lg border border-sky-500 p-3">
-      <p className="font-bold text-sky-200">{chosen.length === 0 ? "正解を選んでください（選ぶまで正解発表できません）" : "正解を選びました（正解発表の前なら変更できます）"}</p>
+      <p className="font-bold text-sky-200">
+        {chosen.length === 0 ? `正解を選んでください${multiple ? "（複数選べます）" : ""}（選ぶまで正解発表できません）` : "正解を選びました（正解発表の前なら変更できます）"}
+      </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {question.choices.map((c, i) => (
-          <button key={c.id} className={`btn-sub text-left ${chosen.includes(c.id) ? "border-emerald-400 bg-emerald-900" : ""}`} aria-pressed={chosen.includes(c.id)}
-            disabled={busy} onClick={() => go("set_correct_answers", { p_ids: [c.id] })}>
+          <button key={c.id} className={`btn-sub text-left ${on.includes(c.id) ? "border-emerald-400 bg-emerald-900" : ""}`} aria-pressed={on.includes(c.id)}
+            disabled={busy} onClick={() => (multiple ? setPicked((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id])) : go("set_correct_answers", { p_ids: [c.id] }))}>
             {i + 1}. {c.text || (c.media?.kind === "video" ? "（映像）" : "（画像）")}
           </button>
         ))}
       </div>
+      {multiple && <button className="btn" disabled={busy || picked.length === 0} onClick={() => go("set_correct_answers", { p_ids: picked })}>この{picked.length}つを正解にする</button>}
     </div>
   );
+}
+
+/** 正解の公開は、1番目 → 2番目 → 3・4番目（残り）の順。 */
+function bonusStepLabel(step: number, n: number) {
+  const total = Math.min(3, n);
+  if (step + 1 >= total) return total === 2 ? "2番目の正解を表示" : `3番目${n > 3 ? "以降" : ""}の正解を表示`;
+  return `${step + 1}番目の正解を表示`;
 }

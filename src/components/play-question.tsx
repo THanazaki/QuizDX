@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { answerText, choiceLabel, orderLabel, shortLimitNotice } from "@/lib/choices";
+import { answerText, choiceLabel, multipleNotice, orderLabel, shortLimitNotice } from "@/lib/choices";
 import { errorMessage, isRejected } from "@/lib/errors";
 import { rpc } from "@/lib/supabase/client";
 import type { FinalResult, SessionQuestion, SessionState } from "@/lib/types";
@@ -36,6 +36,8 @@ export function PlayQuestion({ state, question: q, me, reloaded, refresh }: Prop
   const [label, color] = STANDING[me.standing];
   const finalShown = useFinalShown(state, q);
   const notice = shortLimitNotice(q.time_limit_seconds);
+  const multi = multipleNotice(q);
+  const bonus = q.kind === "order";
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col gap-5 p-4">
       <header className="flex items-center justify-between gap-3">
@@ -52,11 +54,13 @@ export function PlayQuestion({ state, question: q, me, reloaded, refresh }: Prop
           <p className="text-sm text-slate-400">ピリオド {q.period_number}・第{q.number}問</p>
           {q.body && <h1 className="text-xl font-bold break-words">{q.body}</h1>}
           {q.media && <MediaView media={q.media} className="max-h-[40dvh] w-full rounded-xl object-contain" />}
+          {bonus && <p data-testid="bonus-flag" className="rounded-xl bg-indigo-700 px-4 py-2 text-center font-bold">ボーナス問題（全員参加・成績には含まれません）</p>}
+          {multi && <p data-testid="multi-notice" className="rounded-xl bg-sky-700 px-4 py-2 text-center text-xl font-bold">{multi}。すべて選んでください</p>}
           {notice && <p data-testid="short-limit" className="rounded-xl bg-amber-400 px-4 py-2 text-center text-xl font-bold text-slate-950">{notice}</p>}
           {finalShown && state.status !== "result" && <p data-testid="final-flag" className="reveal rounded-xl bg-amber-500 px-4 py-2 text-center font-bold text-slate-950">ピリオド最終問題です！</p>}
           {state.status === "question_preview" && <p className="my-auto text-center text-lg text-slate-300">まもなく回答開始です</p>}
-          {(state.status === "answering" || state.status === "answer_closed") && <AnswerPanel state={state} question={q} canAnswer={me.standing === "alive"} reloaded={reloaded} refresh={refresh} />}
-          {(state.status === "showing_distribution" || state.status === "result") && <Outcome state={state} question={q} me={me} />}
+          {(state.status === "answering" || state.status === "answer_closed") && <AnswerPanel state={state} question={q} canAnswer={me.standing === "alive" || bonus} reloaded={reloaded} refresh={refresh} />}
+          {(state.status === "showing_distribution" || state.status === "result") && (bonus ? <BonusOutcome question={q} me={me} status={state.status} /> : <Outcome state={state} question={q} me={me} />)}
         </>
       )}
     </main>
@@ -121,18 +125,21 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
   const done = saved || Boolean(q.my_answer);
   const closed = remaining !== null && remaining <= 0;
   const ordering = q.kind === "order";
+  const multiple = Boolean(q.multiple);
+  const picking = ordering || multiple; // 選んでから「回答する」で送る（最後にボタンを押した時刻が回答時間）
   const locked = !canAnswer || Boolean(selected) || closed;
   const tap = (id: string) => {
-    if (!ordering) return void answer([id]);
+    if (!picking) return void answer([id]);
     setOrder((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
   };
   return (
     <>
       <p role="timer" className="text-center text-5xl font-bold tabular-nums">{remaining === null ? "" : toSeconds(remaining)}</p>
       {ordering && <p className="text-center font-bold text-amber-300">正しい順番にタップしてください</p>}
+      {multiple && <p className="text-center font-bold text-sky-300">正解をすべて選んで「回答する」を押してください</p>}
       <div className={`grid gap-3 ${mediaTotal > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
         {q.choices?.map((c, i) => {
-          const shown = selected ?? (ordering ? order : []);
+          const shown = selected ?? (picking ? order : []);
           const mine = shown.includes(c.id);
           return (
             <button key={c.id} disabled={locked} aria-pressed={mine} onClick={() => tap(c.id)}
@@ -150,9 +157,10 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
           <button className="btn" disabled={locked || order.length !== q.choices?.length} onClick={() => answer(order)}>この順番で回答する</button>
         </>
       )}
+      {multiple && <button className="btn" disabled={locked || order.length === 0} onClick={() => answer(order)}>回答する</button>}
       <ErrorText>{error}</ErrorText>
       <p role="status" className="text-center text-slate-300">
-        {!canAnswer ? "この問題には回答できません" : done ? "回答を受け付けました" : selected ? "送信中…" : closed ? "受付を終了しました" : ordering ? "もう一度タップすると取り消せます" : "タップした時点で確定します"}
+        {!canAnswer ? "この問題には回答できません" : done ? "回答を受け付けました" : selected ? "送信中…" : closed ? "受付を終了しました" : picking ? "もう一度タップすると取り消せます" : "タップした時点で確定します"}
       </p>
     </>
   );
@@ -221,5 +229,39 @@ export function PlayFinal({ final, me }: { final: FinalResult; me: Props["me"] }
       </div>
       {complete && <p>総合優勝: <strong className="break-all text-amber-300">{winners.map((w) => w.nickname).join("、") || "なし"}</strong></p>}
     </main>
+  );
+}
+
+/** ボーナス（並べ替え）の、チャンピオンの答えと、司会者の操作で先頭から公開される正解。 */
+function BonusOutcome({ question: q, me, status }: { question: SessionQuestion; me: Props["me"]; status: SessionState["status"] }) {
+  const choices = q.choices ?? [];
+  const label = (id: string) => `${choiceLabel("order", choices.findIndex((c) => c.id === id))}. ${choices.find((c) => c.id === id)?.text || ""}`;
+  const revealed = q.correct_answers ?? [];
+  const complete = q.my_correct !== undefined;
+  return (
+    <div data-testid="bonus-outcome" className="my-auto flex flex-col gap-4 text-center">
+      {q.champion_answer && (
+        <p>ピリオドチャンピオン <strong className="break-all text-amber-300">{q.champion_answer.nickname}</strong> の答え:{" "}
+          <strong>{q.champion_answer.answered ? orderLabel(choices, q.champion_answer.selected) : "未回答"}</strong></p>
+      )}
+      <p>あなたの回答: <strong>{answerText("order", choices, q.my_answer?.selected) || "なし"}</strong></p>
+      {status === "showing_distribution" && <p className="text-lg">正解発表をお待ちください</p>}
+      {status === "result" && (
+        <ol className="flex flex-col gap-1 text-left">
+          {Array.from({ length: choices.length }, (_, i) => (
+            <li key={i}>{i + 1}番目: <strong className="text-emerald-300">{revealed[i] ? label(revealed[i]) : "？"}</strong></li>
+          ))}
+        </ol>
+      )}
+      {complete && (
+        <p data-testid="bonus-result" className={`reveal rounded-2xl px-4 py-5 text-3xl font-bold ${q.my_correct ? "bg-emerald-700" : "bg-slate-700"}`}>
+          {q.my_correct ? "○ 正解！" : q.my_answer ? "× 不正解" : "未回答"}
+          <span className="block text-base font-normal">（ボーナス問題です。{me.nickname} さんの成績には含まれません）</span>
+        </p>
+      )}
+      {q.order_winners && q.order_winners.length > 0 && (
+        <p className="text-sm text-slate-300">正解者: {q.order_winners.map((w) => w.nickname).join("、")}</p>
+      )}
+    </div>
   );
 }

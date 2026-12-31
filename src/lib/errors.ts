@@ -4,7 +4,7 @@ const MESSAGES: Record<string, string> = {
   not_member: "まだ参加していません。",
   invalid_title: "タイトルは1〜100文字で入力してください。",
   invalid_question: "問題文（または画像・映像）・選択肢（2〜6個）・正解・制限時間（1〜300秒）を確認してください。",
-  order_not_last: "並べ替えクイズは、各ピリオドの最後の問題にだけ設定できます。",
+  order_not_last: "並べ替えクイズ（ボーナス）は、最終問題の手前の問題がある、各ピリオドの最後の1問にだけ設定できます。",
   invalid_periods: "ピリオド番号は1から続けて設定してください。",
   no_questions: "問題を1〜200問の範囲で登録してください。",
   quiz_not_found: "クイズが見つかりません。",

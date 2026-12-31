@@ -544,14 +544,14 @@ begin
   v_question := jsonb_build_object(
     'id', q.id, 'body', q.body, 'media', q.media, 'time_limit_seconds', q.time_limit_seconds,
     -- 複数正解の問題は、出題時から「正解は○つ」と知らせる（正解を後で決める問題は、個数も決まっていない）
-    'multiple', q.multiple,
+    'multiple', q.multiple, 'kind', q.kind,
     'correct_total', case when q.multiple and jsonb_array_length(q.correct_answers) > 0 then jsonb_array_length(q.correct_answers) end,
     'period_number', (select period_number from public.periods where id = q.period_id),
     'number', (select count(*) from public.session_questions
                where period_id = q.period_id and presented_at <= q.presented_at));
   if r.status <> 'question_preview' then
     v_question := v_question || jsonb_build_object(
-      'kind', q.kind, 'choices', q.choices,
+      'choices', q.choices,
       'deadline_at', q.deadline_at, 'grace_ms', r.grace_ms);
     select * into a from public.answers where question_id = q.id and entry_id = e.id;
     if a.id is not null then
@@ -581,6 +581,8 @@ begin
       if e.id is not null and r.order_step >= private.order_total(q) then
         v_question := v_question || jsonb_build_object('my_correct', coalesce(a.is_correct, false));
       end if;
+      -- ピリオドの結果（チャンピオン）は、最終問題で確定済み
+      v_result := v_result || jsonb_build_object('outcome', private.outcome(q.id, false, true));
     end if;
   elsif r.status in ('result', 'period_finished') then
     v_question := v_question || jsonb_build_object(
@@ -632,10 +634,10 @@ begin
       from public.session_questions sq join public.periods p on p.id = sq.period_id), '[]'));
   if r.status = 'game_finished' then
     v_result := v_result || jsonb_build_object('final', private.final_result(false));
-  elsif r.status in ('result', 'period_finished')
-        and not exists (select 1 from public.session_questions c where c.id = r.current_question_id and c.kind = 'order') then
+  elsif r.status in ('result', 'period_finished') then
     v_result := v_result || jsonb_build_object('outcome', private.outcome(r.current_question_id, false, true));
-    if private.ranking(r.current_question_id, false) is not null then
+    if (select kind from public.session_questions where id = r.current_question_id) <> 'order'
+       and private.ranking(r.current_question_id, false) is not null then
       v_result := v_result || jsonb_build_object('ranking', private.ranking(r.current_question_id, false));
     end if;
   end if;

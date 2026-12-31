@@ -48,14 +48,14 @@ const submit = (p: SupabaseClient, id: string, selected: unknown, ms: number | n
 describe("進行", () => {
   it("段階ごとに、公開してよい値だけを返す", async () => {
     const g = await game([short(1, "Q1"), short(1, "Q2"), short(2, "Q3")]);
-    const base = ["body", "id", "media", "number", "period_number", "time_limit_seconds", "multiple", "correct_total"].sort();
+    const base = ["body", "id", "media", "number", "period_number", "time_limit_seconds", "multiple", "correct_total", "kind"].sort();
     const keys = async (p: SupabaseClient) => Object.keys((await g.view(p)).question).sort();
 
     const id = await g.show("Q1");
     expect(await keys(g.ps[0])).toEqual(base);
 
     await g.go("start_answering");
-    const answering = [...base, "kind", "choices", "deadline_at", "grace_ms", "answer_count"].sort();
+    const answering = [...base, "choices", "deadline_at", "grace_ms", "answer_count"].sort();
     expect(await keys(g.ps[0])).toEqual(answering);
     const reply = await submit(g.ps[0], id, ["a"], 0);
     expect(Object.keys(reply).sort()).toEqual(["response_time_ms", "selected"]);

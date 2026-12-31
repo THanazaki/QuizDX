@@ -25,6 +25,8 @@ export type QuestionInput = {
   correct_answers: string[];
   time_limit_seconds: number;
   media?: Media | null;
+  /** true なら、正解は複数あり、すべて選ばないと失格。 */
+  multiple?: boolean;
 };
 
 /** 4択は choice_id ごと、並べ替えは order（回答された順番）ごとの人数。 */
@@ -37,6 +39,15 @@ export type SessionQuestion = {
   period_number: number;
   number: number;
   media?: Media | null;
+  /** 複数正解の問題。出題時から「正解は○つ」と知らせる（個数が決まっている場合）。 */
+  multiple?: boolean;
+  correct_total?: number | null;
+  /** 並べ替え（ボーナス）: チャンピオンの答え、公開済みの正解、ほかの正解者。 */
+  champion_answer?: { nickname: string; selected: string[]; answered: boolean } | null;
+  order_step?: number;
+  order_total?: number;
+  champion_correct?: boolean;
+  order_winners?: { entry_id: string; nickname: string }[];
   /** 制限時間は、出題（シンキングタイム）から公開する。 */
   time_limit_seconds?: number;
   kind?: QuestionKind;
@@ -109,6 +120,13 @@ export type HostState = {
   /** 押した順の表示を始めたか。始めるまでは、正解だけが公開端末に出る。 */
   ranking_started: boolean;
   final_cursor: number;
+  /** ボーナス（並べ替え）の正解の公開が終わっていない。 */
+  bonus_pending: boolean;
+  order_step: number;
+  order_winners_shown: boolean;
+  /** いま出題できるボーナス問題。 */
+  bonus_question_id: string | null;
+  bonus?: Pick<SessionQuestion, "champion_answer" | "order_step" | "order_total" | "champion_correct" | "order_winners">;
   ranking?: Ranking;
   status: SessionStatus;
   version: number;

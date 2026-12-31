@@ -11,6 +11,8 @@ import { MediaView } from "./media";
 import { ErrorText, Loading } from "./ui";
 
 const IDS = "abcdef".split("");
+/** ピリオドの最終問題は、ボーナス（並べ替え）を除いた最後の問題。 */
+const lastChoice = (qs: { kind: string }[]) => qs.map((q) => q.kind).lastIndexOf("choice");
 
 type Draft = Omit<QuestionInput, "period_number"> & { key: string };
 
@@ -24,6 +26,7 @@ const blank = (): Draft => ({
   correct_answers: ["a"],
   time_limit_seconds: TIME_LIMIT.choice,
   media: null,
+  multiple: false,
 });
 
 export function QuizEditor({ quizId }: { quizId: string | null }) {
@@ -41,7 +44,7 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
         if (!quizId) return setPeriods([[blank()]]);
         const { data, error } = await supabase()
           .from("quizzes")
-          .select("title,questions(id,period_number,order_in_period,kind,body,choices,correct_answers,time_limit_seconds,media)")
+          .select("title,questions(id,period_number,order_in_period,kind,body,choices,correct_answers,time_limit_seconds,media,multiple)")
           .eq("id", quizId).maybeSingle();
         if (error) throw error;
         if (!data) throw new Error("quiz_not_found");
@@ -50,6 +53,7 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
           (grouped[q.period_number - 1] ??= []).push({
             key: q.id, kind: q.kind, body: q.body, choices: q.choices,
             correct_answers: q.correct_answers, time_limit_seconds: q.time_limit_seconds, media: q.media ?? null,
+            multiple: q.multiple ?? false,
           });
         }
         setTitle(data.title);
@@ -82,6 +86,7 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
   const setKind = (pi: number, q: Draft, kind: Draft["kind"]) =>
     patch(pi, q.key, {
       kind,
+      multiple: false,
       correct_answers: kind === "order" ? q.choices.map((c) => c.id) : [q.choices[0].id],
       time_limit_seconds: q.time_limit_seconds === TIME_LIMIT[q.kind] ? TIME_LIMIT[kind] : q.time_limit_seconds,
     });
@@ -93,6 +98,8 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
         : q.correct_answers.length === 0 ? [] : q.correct_answers.filter((id) => choices.some((c) => c.id === id)).slice(0, 1).concat(
             q.correct_answers.some((id) => choices.some((c) => c.id === id)) ? [] : [choices[0].id]),
     });
+  const toggleCorrect = (pi: number, q: Draft, id: string) =>
+    patch(pi, q.key, { correct_answers: q.correct_answers.includes(id) ? q.correct_answers.filter((x) => x !== id) : [...q.correct_answers, id] });
   const addChoice = (pi: number, q: Draft) =>
     setChoices(pi, q, [...q.choices, { id: IDS.find((id) => !q.choices.some((c) => c.id === id))!, text: "" }]);
   async function pick(file: File | undefined, set: (m: Media) => void) {
@@ -121,6 +128,7 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
         qs.map((q) => ({
           period_number: pi + 1, kind: q.kind, body: q.body, choices: q.choices,
           correct_answers: q.correct_answers, time_limit_seconds: q.time_limit_seconds, media: q.media ?? null,
+          multiple: q.kind === "choice" && Boolean(q.multiple),
         })),
       );
       await rpc("save_quiz", { p_quiz_id: quizId, p_title: title, p_questions: questions });
@@ -144,7 +152,9 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
             <fieldset key={q.key} className="card flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mr-auto font-bold">
-                  第{qi + 1}問{qi === qs.length - 1 && <span className="ml-2 rounded bg-amber-500 px-2 py-0.5 text-xs text-slate-950">最終問題</span>}
+                  第{qi + 1}問
+                  {q.kind === "order" ? <span className="ml-2 rounded bg-indigo-600 px-2 py-0.5 text-xs">ボーナス（並べ替え）</span>
+                    : qi === lastChoice(qs) && <span className="ml-2 rounded bg-amber-500 px-2 py-0.5 text-xs text-slate-950">最終問題</span>}
                 </span>
                 <button type="button" className="btn-sub" disabled={qi === 0 || q.kind === "order"} onClick={() => move(pi, qi, qi - 1)} aria-label="上へ移動">↑</button>
                 <button type="button" className="btn-sub" disabled={qi === qs.length - 1 || qs[qi + 1].kind === "order"} onClick={() => move(pi, qi, qi + 1)} aria-label="下へ移動">↓</button>
@@ -158,11 +168,21 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
               </label>
               <MediaField label="問題の画像・映像" media={q.media ?? null} onPick={(f) => pick(f, (m) => patch(pi, q.key, { media: m }))}
                 onClear={() => patch(pi, q.key, { media: null })} />
-              {qi === qs.length - 1 && (
+              {qi === qs.length - 1 && qs.length >= 2 && (
                 <label className="flex items-center gap-3 text-sm">
                   <input type="checkbox" className="size-5" checked={q.kind === "order"}
                     onChange={(e) => setKind(pi, q, e.target.checked ? "order" : "choice")} />
-                  並べ替えクイズにする
+                  並べ替えクイズ（ボーナス）にする。最終問題のあとに、全員で答える（成績には含めない）
+                </label>
+              )}
+              {q.kind === "choice" && (
+                <label className="flex items-center gap-3 text-sm">
+                  <input type="checkbox" className="size-5" checked={Boolean(q.multiple)}
+                    onChange={(e) => patch(pi, q.key, {
+                      multiple: e.target.checked,
+                      correct_answers: e.target.checked ? q.correct_answers : q.correct_answers.slice(0, 1),
+                    })} />
+                  正解を複数にする（すべて選ばないと失格。出題時に「正解は○つ」と表示）
                 </label>
               )}
               {q.kind === "choice" && (
@@ -175,10 +195,13 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
               <p className="text-sm text-slate-400">{q.kind === "order" ? "選択肢（2〜6個）" : "選択肢（2〜6個。左の印が付いたものが正解）"}</p>
               {q.choices.map((c, ci) => (
                 <div key={c.id} className="flex flex-wrap items-center gap-3">
-                  {q.kind === "choice" && q.correct_answers.length > 0 && (
+                  {q.kind === "choice" && q.correct_answers.length > 0 && (q.multiple ? (
+                    <input type="checkbox" className="size-5 shrink-0" aria-label={`選択肢${ci + 1}を正解にする`}
+                      checked={q.correct_answers.includes(c.id)} onChange={() => toggleCorrect(pi, q, c.id)} />
+                  ) : (
                     <input type="radio" className="size-5 shrink-0" name={`correct-${q.key}`} aria-label={`選択肢${ci + 1}を正解にする`}
                       checked={q.correct_answers.includes(c.id)} onChange={() => patch(pi, q.key, { correct_answers: [c.id] })} />
-                  )}
+                  ))}
                   <span aria-hidden className="w-5 shrink-0 text-center font-bold">{choiceLabel(q.kind, ci)}</span>
                   <input className="input min-w-40 flex-1" required={!c.media} maxLength={100} aria-label={`選択肢${choiceLabel(q.kind, ci)}`} value={c.text}
                     onChange={(e) => patch(pi, q.key, {
