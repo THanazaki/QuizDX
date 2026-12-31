@@ -5,14 +5,15 @@ import type { SessionQuestion, SessionState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
 import { useEffect, useState } from "react";
-import { EliminatedList, PressRanking } from "./results";
+import { EliminatedList, PressRanking, REASON } from "./results";
 import { MediaView } from "./media";
 import { useFinalShown } from "./play-question";
 import { ScreenPeriodEnd } from "./screen-results";
 import { DistributionChart } from "./distribution-chart";
 
 export function ScreenQuestion({ state, question: q }: { state: Clocked<SessionState>; question: SessionQuestion }) {
-  const answering = state.status === "answering" || state.status === "answer_closed";
+  const showChoices = ["answering", "answer_closed", "showing_distribution", "result"].includes(state.status);
+  const maxCount = Math.max(1, ...(q.distribution?.map((d) => d.count) ?? [1]));
   const remaining = useRemaining(state.status === "answering" ? deadlineOf(state, q.deadline_at) : null);
   const finalShown = useFinalShown(state, q);
   const notice = shortLimitNotice(q.time_limit_seconds);
@@ -23,7 +24,7 @@ export function ScreenQuestion({ state, question: q }: { state: Clocked<SessionS
   if (state.status === "result" && state.ranking && state.outcome) return <ScreenRanking state={state} question={q} />;
   const many = (q.choices?.length ?? 0) > 4;
   return (
-    <main className="flex min-h-dvh flex-col gap-[3vh] p-[4vh]">
+    <main className="flex min-h-dvh flex-col gap-[1.8vh] p-[3vh]">
       <header className="flex items-center justify-between text-[3.5vh] text-slate-300">
         <span>ピリオド {q.period_number}・第{q.number}問</span>
         <span>生存 <strong data-testid="alive-count" className="text-white">{state.alive_count}</strong> 人</span>
@@ -34,32 +35,49 @@ export function ScreenQuestion({ state, question: q }: { state: Clocked<SessionS
       {q.media && <MediaView media={q.media} className={`mx-auto min-h-0 w-auto max-w-full rounded-2xl object-contain ${state.status === "question_preview" ? "max-h-[50vh]" : "max-h-[30vh]"}`} />}
       {notice && state.status !== "result" && <p data-testid="short-limit" className="mx-auto rounded-2xl bg-amber-400 px-[4vh] py-[1vh] text-[5vh] font-bold text-slate-950">{notice}</p>}
       {finalShown && state.status !== "result" && <p data-testid="final-flag" className="reveal mx-auto rounded-2xl bg-amber-500 px-[4vh] py-[1vh] text-[5vh] font-bold text-slate-950">ピリオド最終問題！</p>}
-      {answering && (
+      {showChoices && (
         <>
-          <p role="timer" className={`text-center text-[18vh] leading-none font-bold tabular-nums ${remaining !== null && remaining <= 5000 ? "text-amber-400" : ""}`}>
-            {state.status === "answer_closed" ? 0 : remaining === null ? "" : toSeconds(remaining)}
+          <p role="timer" className={`text-center text-[10vh] leading-none font-bold tabular-nums ${remaining !== null && remaining <= 5000 ? "text-amber-400" : ""}`}>
+            {state.status === "answering" ? (remaining === null ? "" : toSeconds(remaining)) : 0}
           </p>
-          <p data-testid="answered" className="text-center text-[5vh]">回答 <strong className="tabular-nums text-[7vh]">{q.answer_count ?? 0}</strong> 人 / 生存 {state.alive_count} 人</p>
+          <p data-testid="answered" className="text-center text-[4vh]">回答 <strong className="tabular-nums text-[5vh]">{q.answer_count ?? 0}</strong> 人 / 生存 {state.alive_count} 人</p>
           {q.kind === "order" && <p className="mt-auto text-center text-[4vh] font-bold text-amber-300">正しい順番に並べ替えてください</p>}
+          {/* 分布と正解は、回答中と同じ選択肢の上に重ねる（画面は切り替えない） */}
           <ol className={`mt-auto grid gap-[2vh] text-[4vh] ${many ? "grid-cols-3" : "grid-cols-2"}`}>
-            {q.choices?.map((c, i) => (
-              <li key={c.id} className="flex flex-col items-center gap-[1vh] rounded-2xl bg-slate-800 px-[3vh] py-[2vh] break-all">
-                {c.media && <MediaView media={c.media} className={`w-full rounded-xl object-contain ${many ? "max-h-[14vh]" : "max-h-[20vh]"}`} />}
-                <span>{choiceLabel(q.kind, i)}.{c.text && ` ${c.text}`}</span>
-              </li>
-            ))}
+            {q.choices?.map((c, i) => {
+              const count = q.kind === "order" ? null : q.distribution?.find((d) => d.choice_id === c.id)?.count ?? 0;
+              const isCorrect = q.kind !== "order" && Boolean(q.correct_answers?.includes(c.id));
+              const judged = q.correct_answers !== undefined && q.kind !== "order";
+              return (
+                <li key={c.id} data-testid={q.distribution && q.kind !== "order" ? `choice-${c.id}` : undefined}
+                  className={`relative flex flex-col items-center gap-[1vh] overflow-hidden rounded-2xl px-[3vh] py-[1.2vh] break-all transition-colors duration-500 ${
+                    judged ? (isCorrect ? "bg-emerald-800 ring-[0.6vh] ring-emerald-400" : "bg-slate-800 opacity-50") : "bg-slate-800"}`}>
+                  {c.media && <MediaView media={c.media} className={`w-full rounded-xl object-contain ${many ? "max-h-[12vh]" : "max-h-[16vh]"}`} />}
+                  <span>{choiceLabel(q.kind, i)}.{c.text && ` ${c.text}`}</span>
+                  {count !== null && q.distribution && (
+                    <>
+                      <strong className="pop tabular-nums text-[5vh]">{count}人{isCorrect && <span className="ml-[1vh] text-emerald-300">✓ 正解</span>}</strong>
+                      <span aria-hidden className={`absolute inset-x-0 bottom-0 h-[1vh] origin-left transition-transform duration-700 ${isCorrect ? "bg-emerald-400" : "bg-indigo-500"}`}
+                        style={{ transform: `scaleX(${count / maxCount})` }} />
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ol>
+          {q.kind === "order" && q.distribution && q.choices && (
+            <div className="text-[3vh]">
+              <DistributionChart kind="order" choices={q.choices} distribution={q.distribution} correct={q.correct_answers} hideChoices />
+            </div>
+          )}
         </>
       )}
-      {q.distribution && q.choices && (
-        <div className={state.status === "result" ? "text-[2.2vh]" : "my-auto text-[4.5vh]"}>
-          <DistributionChart kind={q.kind} choices={q.choices} distribution={q.distribution} correct={q.correct_answers} />
-        </div>
-      )}
       {state.status === "result" && state.outcome && !state.outcome.pending && (
-        <div className="my-auto text-[3vh]">
-          <EliminatedList eliminated={state.outcome.eliminated} limit={state.outcome.eliminated.length > 12 ? 3 : undefined} />
-        </div>
+        <p data-testid="eliminated" className="text-center text-[3vh] text-rose-300">
+          失格 {state.outcome.eliminated.length}人
+          {(["wrong", "no_answer", "slowest"] as const).map((r) => ({ r, n: state.outcome!.eliminated.filter((e) => e.reason === r).length }))
+            .filter((x) => x.n > 0).map((x) => `　${REASON[x.r]} ${x.n}人`).join("")}
+        </p>
       )}
       {state.status === "result" && (
         <footer className="reveal flex items-center justify-between gap-[2vh] text-[3.5vh]" style={{ animationDelay: "1.6s" }}>

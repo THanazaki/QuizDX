@@ -33,47 +33,44 @@ export function ScreenPeriodEnd({ period, champion }: { period: number; champion
 }
 
 const PAGE = 10;
-const PAGE_MS = 4000;
+const STEP_MS = 800; // 1人ずつ出す間隔
+const BATCH_PAUSE_MS = 2500; // 10人ずつの区切りで止める時間
 
 type Row = FinalResult["ranking"][number];
-const Row = ({ r, big = false }: { r: Row; big?: boolean }) => (
-  <li className={`reveal flex items-baseline gap-[0.8em] ${big ? "text-[1.4em] font-bold text-amber-300" : ""}`}>
+const Row = ({ r, delayMs = 0, big = false }: { r: Row; delayMs?: number; big?: boolean }) => (
+  <li className={`reveal flex items-baseline gap-[0.8em] ${big ? "font-bold text-amber-300" : ""}`} style={{ animationDelay: `${delayMs}ms` }}>
     <span className="w-[3.5em] text-right tabular-nums text-slate-400">{r.rank}位</span>
     <strong className="min-w-0 flex-1 truncate">{r.nickname}</strong>
     <span className="tabular-nums">{r.correct_count}問・{(r.total_ms / 1000).toFixed(2)}秒</span>
   </li>
 );
 
-/** 総合成績の発表中。11位以下は最下位から10人ずつ自動で、トップ10は司会者の操作で10位から1人ずつ出す。 */
+/**
+ * 総合成績の発表中。1つの縦リストを、下から上へ積み上げる。
+ * 11位以下は、最下位から10人ずつ、1人ずつ自動で出して、トップ10の前で止める。
+ * トップ10は、司会者の操作で10位から1人ずつ出す。1位の発表まで、画面は切り替えない。
+ */
 function ScreenFinalStaged({ title, final }: { title: string; final: FinalResult }) {
   const lower = final.ranking.filter((r) => r.position > PAGE).sort((a, b) => b.position - a.position);
   const pages = Math.ceil(lower.length / PAGE);
-  const [page, setPage] = useState(final.revealed > 0 ? pages : 0);
+  const [page, setPage] = useState(0);
+  const started = final.revealed > 0;
+  const batch = lower.slice(page * PAGE, (page + 1) * PAGE);
+  // 10人を出し終えたら少し待ち、次の10人へ。最後の10人は、トップ10の発表まで残す
   useEffect(() => {
-    if (page >= pages) return;
-    const t = setTimeout(() => setPage((p) => p + 1), PAGE_MS);
+    if (started || page >= pages - 1) return;
+    const t = setTimeout(() => setPage((p) => p + 1), batch.length * STEP_MS + BATCH_PAUSE_MS);
     return () => clearTimeout(t);
-  }, [page, pages]);
+  }, [page, pages, batch.length, started]);
   const top = final.ranking.filter((r) => r.position <= PAGE).sort((a, b) => b.position - a.position);
-  const showTop = final.revealed > 0;
-  const shown = Math.min(page, pages - 1);
   return (
     <main className="flex min-h-dvh flex-col gap-[3vh] p-[4vh]">
       <h1 className="text-center text-[4vh] text-slate-300">{title} 総合結果</h1>
-      {showTop ? (
-        <ul data-testid="final-top" className="mx-auto flex w-full max-w-[120vh] flex-col gap-[1vh] text-[3.6vh]" aria-label="トップ10">
-          {top.map((r, i) => <Row key={r.entry_id} r={r} big={i === top.length - 1} />)}
-        </ul>
-      ) : page < pages ? (
-        <div className="mx-auto flex w-full max-w-[120vh] flex-1 flex-col gap-[2vh] text-[3.6vh]">
-          <p className="text-slate-300">{lower[shown * PAGE].position}位 〜 {lower[Math.min(lower.length, (shown + 1) * PAGE) - 1].position}位</p>
-          <ul key={shown} data-testid="final-lower" className="flex flex-col gap-[1vh]">
-            {lower.slice(shown * PAGE, (shown + 1) * PAGE).map((r) => <Row key={r.entry_id} r={r} />)}
-          </ul>
-        </div>
-      ) : (
-        <p data-testid="final-wait" className="reveal my-auto text-center text-[8vh] font-bold text-amber-300">いよいよ トップ10 の発表！</p>
-      )}
+      <ol data-testid="final-list" aria-label="総合順位" className="mx-auto flex min-h-0 w-full max-w-[120vh] flex-1 flex-col-reverse justify-start gap-[1.2vh] text-[3.8vh]">
+        {started
+          ? top.map((r, i) => <Row key={r.entry_id} r={r} big={i === top.length - 1} />)
+          : batch.map((r, i) => <Row key={`${page}-${r.entry_id}`} r={r} delayMs={i * STEP_MS} />)}
+      </ol>
     </main>
   );
 }

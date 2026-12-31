@@ -7,6 +7,8 @@ type Props = {
   choices: Choice[];
   distribution: Distribution;
   correct?: string[];
+  /** 選択肢が別に表示されているときは、一覧を出さない。 */
+  hideChoices?: boolean;
 };
 
 export function DistributionChart(props: Props) {
@@ -14,14 +16,14 @@ export function DistributionChart(props: Props) {
 }
 
 /** 並べ替えは、多かった順番を上位から表示する。 */
-function OrderDistribution({ choices, distribution, correct }: Props) {
+function OrderDistribution({ choices, distribution, correct, hideChoices }: Props) {
   const key = correct?.join();
   const count = distribution.find((d) => d.order?.join() === key)?.count ?? 0;
   return (
     <div className="flex w-full flex-col gap-[0.6em]">
-      <ul className="flex flex-wrap gap-x-[1.5em] gap-y-[0.2em]" aria-label="選択肢">
+      {!hideChoices && <ul className="flex flex-wrap gap-x-[1.5em] gap-y-[0.2em]" aria-label="選択肢">
         {choices.map((c, i) => <li key={c.id} className="break-all">{choiceLabel("order", i)}.{c.text && ` ${c.text}`}{c.media && <MediaView media={c.media} className="ml-[0.4em] inline-block h-[1.6em] align-middle" />}</li>)}
-      </ul>
+      </ul>}
       {correct && (
         <p data-testid="correct-order" className="font-bold text-emerald-300">
           ✓ 正解 {orderLabel(choices, correct)}（{count}人）
