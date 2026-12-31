@@ -24,7 +24,7 @@ drop function private.notify_room_deleted() cascade;
 drop function private.touch_room() cascade;
 
 -- 2. テーブルの変更
-delete from public.rooms; -- 参加者・ピリオド・問題・回答も連鎖して消える
+delete from public.rooms where true; -- 参加者・ピリオド・問題・回答も連鎖して消える
 
 alter type public.room_status rename to session_status;
 alter table public.users
@@ -82,7 +82,7 @@ create function public.get_host_status() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare v_uid uuid := private.require_uid();
 begin
-  return (select jsonb_build_object('host_claimed', host_id is not null, 'is_host', host_id = v_uid)
+  return (select jsonb_build_object('host_claimed', host_id is not null, 'is_host', coalesce(host_id = v_uid, false))
           from public.session_state where id = 1);
 end $$;
 
@@ -204,7 +204,7 @@ begin
   if s.status <> 'waiting' then perform private.fail('session_started'); end if;
   select title into v_title from public.quizzes where id = p_quiz_id and owner_id = v_uid;
   if not found then perform private.fail('quiz_not_found'); end if;
-  delete from public.periods;
+  delete from public.periods where true;
   perform private.copy_questions(p_quiz_id);
   update public.session_state set quiz_id = p_quiz_id, title = v_title, version = version + 1 where id = 1;
 end $$;
@@ -217,8 +217,8 @@ declare s public.session_state;
 begin
   perform private.require_host();
   select * into s from public.session_state where id = 1 for update;
-  delete from public.session_entries; -- 回答とピリオドごとの生存状態も連鎖して消える
-  delete from public.periods;         -- 出題も連鎖して消える
+  delete from public.session_entries where true; -- 回答とピリオドごとの生存状態も連鎖して消える
+  delete from public.periods where true;         -- 出題も連鎖して消える
   if s.quiz_id is not null then perform private.copy_questions(s.quiz_id); end if;
   update public.session_secrets set join_token = private.new_token() where id = 1;
   update public.session_state

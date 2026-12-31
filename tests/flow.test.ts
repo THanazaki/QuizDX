@@ -13,30 +13,38 @@ beforeAll(async () => {
 });
 
 async function game(questions: unknown[], count = 2) {
-  const { host, roomId, links } = await setup(true, questions);
+  const { host, links } = await setup(questions);
   const ps = players.slice(0, count);
-  await Promise.all(ps.map((p, i) => join(p, roomId, `p${i}`)));
-  const state = () => call(host, "get_host_state", { p_room_id: roomId });
+  await Promise.all(ps.map((p, i) => join(p, `p${i}`, links.join_token)));
+  const state = () => call(host, "get_host_state");
   const go = async (fn: string, args = {}) =>
-    call(host, fn, { p_room_id: roomId, p_expected_version: (await state()).version, ...args });
+    call(host, fn, { p_expected_version: (await state()).version, ...args });
   const id = async (body: string) => (await state()).questions.find((x: { body: string }) => x.body === body).id as string;
   const show = async (body: string) => {
-    const p_room_question_id = await id(body);
-    await go("show_question", { p_room_question_id });
-    return p_room_question_id;
+    const p_question_id = await id(body);
+    await go("show_question", { p_question_id });
+    return p_question_id;
   };
-  const view = (p: SupabaseClient) => call(p, "get_room_state", { p_room_id: roomId });
+  const view = (p: SupabaseClient) => call(p, "get_session_state");
   const closeAfterDeadline = async () => {
     const s = await state();
     await sleep(Date.parse(s.current.deadline_at) + s.current.grace_ms - Date.parse(s.server_now) + 30);
-    return go("close_answering");
+    // 開発環境（WSL2）では、DBの時計が待ち時間より遅れることがあるため、締切前なら少し待って再試行する
+    for (let i = 0; ; i++) {
+      try {
+        return await go("close_answering");
+      } catch (e) {
+        if (i >= 20 || !String(e).includes("too_early")) throw e;
+        await sleep(100);
+      }
+    }
   };
-  return { host, roomId, links, ps, state, go, id, show, view, closeAfterDeadline };
+  return { host, links, ps, state, go, id, show, view, closeAfterDeadline };
 }
 const submit = (p: SupabaseClient, id: string, selected: unknown, ms: number | null = null) =>
-  call(p, "submit_answer", { p_room_question_id: id, p_selected: selected, p_client_elapsed_ms: ms });
+  call(p, "submit_answer", { p_question_id: id, p_selected: selected, p_client_elapsed_ms: ms });
 
-describe.concurrent("進行", () => {
+describe("進行", () => {
   it("段階ごとに、公開してよい値だけを返す", async () => {
     const g = await game([short(1, "Q1"), short(1, "Q2"), short(2, "Q3")]);
     const base = ["body", "id", "number", "period_number"];
@@ -93,15 +101,15 @@ describe.concurrent("進行", () => {
     await g.go("reveal_result");
     await g.go("finish_period");
     expect((await g.go("finish_game")).status).toBe("game_finished");
-    const { data } = await g.host.rpc("get_host_links", { p_room_id: g.roomId });
+    const { data } = await g.host.rpc("get_host_links");
     expect(data.join_token).not.toBe(g.links.join_token);
   });
 
   it("連打しても一度しか進まない。司会者以外は進められない", async () => {
     const g = await game([short(1, "Q1")]);
-    const p_room_question_id = await g.id("Q1");
+    const p_question_id = await g.id("Q1");
     const { version } = await g.state();
-    const args = { p_room_id: g.roomId, p_expected_version: version, p_room_question_id };
+    const args = { p_expected_version: version, p_question_id };
     await expect(call(g.ps[0], "show_question", args)).rejects.toThrow("not_host");
     const states = await Promise.all([1, 2, 3].map(() => call(g.host, "show_question", args)));
     expect(states.map((s) => [s.status, s.version])).toEqual(Array(3).fill(["question_preview", version + 1]));
@@ -113,7 +121,7 @@ describe.concurrent("進行", () => {
   });
 });
 
-describe.concurrent("回答", () => {
+describe("回答", () => {
   it("同時に送っても1件だけ登録し、最初の回答を返す", async () => {
     const g = await game([q(1, "Q1")]);
     const id = await g.show("Q1");
@@ -127,7 +135,7 @@ describe.concurrent("回答", () => {
   it("採用する時間を決める", async () => {
     const g = await game([q(1, "Q1")], 3);
     const extra = await user();
-    await join(extra, g.roomId, "p3");
+    await join(extra, "p3", g.links.join_token);
     const id = await g.show("Q1");
     await g.go("start_answering");
     await sleep(100);
@@ -161,7 +169,7 @@ describe.concurrent("回答", () => {
   it("不正な選択、途中参加者、部外者の回答を拒否する", async () => {
     const g = await game([q(1, "Q1")], 1);
     const id = await g.show("Q1");
-    await join(players[1], g.roomId, "途中参加");
+    await join(players[1], "途中参加", g.links.join_token);
     await g.go("start_answering");
     for (const bad of [[], ["z"], ["a", "a"], "a", null, [1]]) {
       await expect(submit(g.ps[0], id, bad)).rejects.toThrow("invalid_answer");
@@ -200,7 +208,7 @@ const summary = (s: { outcome: { eliminated: { nickname: string; reason: string 
   champion: s.outcome.champion === undefined ? "継続" : (s.outcome.champion?.nickname ?? "なし"),
 });
 
-describe.concurrent("判定", () => {
+describe("判定", () => {
   const wrong2 = { p0: "wrong", p1: "wrong" };
   const none2 = { p0: "no_answer", p1: "no_answer" };
   it.each<[string, boolean, Answer[], string, Record<string, string>]>([
@@ -234,7 +242,7 @@ describe.concurrent("判定", () => {
     await expect(submit(g.ps[2], id, ["a"], 0)).rejects.toThrow("not_alive");
     expect((await g.view(g.ps[2])).me.standing).toBe("eliminated");
     const late = await user();
-    await join(late, g.roomId, "途中参加");
+    await join(late, "途中参加", g.links.join_token);
     const standings = async () => Object.fromEntries((await g.state()).participants
       .map((p: { nickname: string; standing: string }) => [p.nickname, p.standing]));
     expect(await standings()).toEqual({ p0: "alive", p1: "alive", p2: "eliminated", 途中参加: "spectator" });
@@ -244,7 +252,7 @@ describe.concurrent("判定", () => {
     await g.closeAfterDeadline();
     // 再送しても、判定は一度しか行わない
     const { version } = await g.state();
-    const args = { p_room_id: g.roomId, p_expected_version: version };
+    const args = { p_expected_version: version };
     const twice = await Promise.all([1, 2].map(() => call(g.host, "reveal_result", args)));
     expect(twice.map(summary)).toEqual(Array(2).fill({ champion: "p1", eliminated: { p0: "wrong" } }));
     await g.go("finish_period");
@@ -277,7 +285,7 @@ describe.concurrent("判定", () => {
   });
 });
 
-describe.concurrent("並べ替えクイズ", () => {
+describe("並べ替えクイズ", () => {
   const order = (body: string) =>
     short(1, body, { kind: "order", correct_answers: ["c", "a", "d", "b"] });
 
