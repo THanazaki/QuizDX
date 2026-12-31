@@ -229,7 +229,17 @@ for (const [ri, r] of rounds.entries()) {
 
   const before = await hostState();
   await sleep(Date.parse(before.current.deadline_at) + before.current.grace_ms - Date.parse(before.server_now) + 30);
-  const closed = await go("close_answering");
+  // 開発環境（WSL2）では、DBの時計が待ち時間より遅れることがあるため、締切前なら少し待って再試行する
+  const closed = await (async () => {
+    for (let i = 0; ; i++) {
+      try {
+        return await go("close_answering");
+      } catch (e) {
+        if (i >= 20 || !String(e).includes("too_early")) throw e;
+        await sleep(100);
+      }
+    }
+  })();
   await waitAll(closed.s.version, closed.at, "分布");
   const { answers, distribution } = closed.s.current;
   if (submitMs.length) stats("回答の応答時間", submitMs);
