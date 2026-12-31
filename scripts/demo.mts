@@ -2,6 +2,7 @@
 //   npm run demo               セッションを初期化してデモ用のクイズを選び、司会者用の復旧コードを表示する
 //   npm run demo -- --join     いまのセッションにボットを参加させる（司会者の操作はしない）
 //   npm run demo -- --auto     セッションを初期化し、司会も自動で進める
+//   npm run demo:crowd         あなたが司会者のまま、100人のボットを参加させる。回答はクイズの内容に関係なくばらける
 //   PLAYERS=100 npm run demo   ボットの人数を変える（初期値12、最大100）
 //   npm run demo -- --host <復旧コード>  ボットは増やさず、いまのセッションの司会だけを自動で進める
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -17,7 +18,8 @@ const BASE_NAMES = (
   "かいと さな ゆうき ももか しょうた えま たくみ かほ りょう なつき まさと ちひろ こうた みお しんじ まゆ ひろし のぞみ てつや かおり " +
   "ごろう すみれ あきら しおり まこと ゆかり つばさ みさき いつき れな"
 ).split(" ");
-const PLAYERS = Math.min(100, Math.max(1, Number(process.env.PLAYERS) || 12));
+const CROWD = process.argv.includes("--crowd"); // 司会者は自分。ボットは正解を知らず、適当に答える
+const PLAYERS = Math.min(100, Math.max(1, Number(process.env.PLAYERS) || (CROWD ? 100 : 12)));
 const NAMES = Array.from({ length: PLAYERS }, (_, i) => BASE_NAMES[i % BASE_NAMES.length] + (i < BASE_NAMES.length ? "" : "2"));
 // [ピリオド, 問題文, 選択肢, 正解の位置（並べ替えは正しい順番の位置の配列）]
 const QUIZ: [number, string, string[], number | number[]][] = [
@@ -89,7 +91,7 @@ async function prepareSession(c: SupabaseClient) {
 type State = {
   status: string;
   me: { standing: string };
-  question?: { id: string; body: string; kind: string; choices?: { id: string }[]; my_answer?: object };
+  question?: { id: string; body: string; kind: string; time_limit_seconds?: number; choices?: { id: string }[]; my_answer?: object };
 };
 
 async function play(name: string, token: string) {
@@ -106,12 +108,12 @@ async function play(name: string, token: string) {
     if (s?.status !== "answering" || !q?.choices || q.id === done || q.my_answer || s.me.standing !== "alive") continue;
     done = q.id;
     const shown = performance.now();
-    if (Math.random() < 0.05) {
+    if (Math.random() < (CROWD ? 0.08 : 0.05)) {
       console.log(`${name}: 回答しない`);
       continue;
     }
-    await sleep(1000 + Math.random() * 8000);
-    const known = QUIZ.find(([, body]) => body === q.body);
+    await sleep(CROWD ? 500 + Math.random() * (q.time_limit_seconds ?? 10) * 800 : 1000 + Math.random() * 8000);
+    const known = CROWD ? undefined : QUIZ.find(([, body]) => body === q.body);
     const right = known && Math.random() < 0.8 ? [known[3]].flat().map((i) => "abcd"[i]) : null;
     const shuffled = q.choices.map((x) => x.id).sort(() => Math.random() - 0.5);
     const pick = right ?? (q.kind === "order" ? shuffled : shuffled.slice(0, 1));
@@ -176,7 +178,7 @@ if (args[0] === "--host") {
   await host(c);
 } else {
   let hosting: Promise<void> | undefined;
-  if (args[0] !== "--join") {
+  if (args[0] !== "--join" && !CROWD) {
     const c = await demoHost();
     await prepareSession(c);
     if (args[0] === "--auto") hosting = host(c);
