@@ -17,7 +17,7 @@ stateDiagram-v2
 
 ### 共通の処理
 遷移RPCは引数に `expected_version` を取る。
-1. `rooms` の行を `for update` でロックし、司会者であることを確認する。
+1. 司会者（`users.role = 'host'`）であることを確認し、`session_state`（`id = 1`）の行を `for update` でロックする。
 2. `version` が `expected_version` と違えば何も変更せず、現在の状態を返す（連打・再送への対策）。
 3. 遷移元の状態と条件を確認する。満たさなければエラーにする。
 4. 更新して `version` を1増やす。トリガーが更新を通知する。
@@ -78,7 +78,7 @@ sequenceDiagram
   H->>DB: start_answering
   Note over DB: answering_started_at を記録
   DB-->>P: 更新通知
-  P->>DB: get_room_state
+  P->>DB: get_session_state
   DB-->>P: 選択肢、deadline_at、server_now
   Note over P: 選択肢の描画後に計測開始
   Note over P: タップで計測終了
@@ -94,7 +94,7 @@ sequenceDiagram
 
 ### サーバー側（`submit_answer`）
 1. 最初に `clock_timestamp()` で `received_at` を取る（ロック待ちの時間を含めないため）。
-2. `rooms` を `for share` でロックする。回答どうしは並行でき、締切処理とは順番に実行される。
+2. `session_state` を `for share` でロックする。回答どうしは並行でき、締切処理とは順番に実行される。
 3. `answering` 状態、出題中の問題、生存者、選択肢の妥当性、`received_at ≦ deadline_at + grace_ms` を確認する。
 4. `server_elapsed_ms = received_at − answering_started_at` を計算し、採用値を決める。
 
@@ -115,9 +115,8 @@ select e.id, e.nickname,
        count(*) as correct_count,
        sum(a.response_time_ms) as total_ms,
        rank() over (order by count(*) desc, sum(a.response_time_ms)) as rank
-from room_entries e
+from session_entries e
 join answers a on a.entry_id = e.id and a.is_correct
-where e.room_id = :room_id
 group by e.id, e.nickname;
 ```
 `rank = 1` の全員を総合優勝とする（完全に同じなら同時優勝）。正解が0問の人は結果に含まれない。該当者がいなければ「総合優勝なし」と表示する。
