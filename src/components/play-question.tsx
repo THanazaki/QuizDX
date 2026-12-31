@@ -253,6 +253,10 @@ function BonusOutcome({ question: q, me, status }: { question: SessionQuestion; 
           ))}
         </ol>
       )}
+      {q.champion_correct !== undefined && (
+        <p data-testid="bonus-champion">ピリオドチャンピオンは <strong className={q.champion_correct ? "text-emerald-300" : "text-rose-300"}>{q.champion_correct ? "正解" : "不正解"}</strong></p>
+      )}
+      {q.answer_note && <p data-testid="answer-note" className="rounded-xl bg-slate-800 px-4 py-3 text-left whitespace-pre-wrap">{q.answer_note}</p>}
       {complete && (
         <p data-testid="bonus-result" className={`reveal rounded-2xl px-4 py-5 text-3xl font-bold ${q.my_correct ? "bg-emerald-700" : "bg-slate-700"}`}>
           {q.my_correct ? "○ 正解！" : q.my_answer ? "× 不正解" : "未回答"}

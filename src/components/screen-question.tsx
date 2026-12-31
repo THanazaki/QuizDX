@@ -1,6 +1,6 @@
 "use client";
 
-import { choiceLabel, multipleNotice, orderLabel, shortLimitNotice } from "@/lib/choices";
+import { choiceLabel, multipleNotice, shortLimitNotice } from "@/lib/choices";
 import type { SessionQuestion, SessionState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
@@ -151,7 +151,20 @@ function BonusPanel({ state, question: q }: { state: SessionState; question: Ses
     <div className="flex flex-col gap-[1.5vh] text-[3.6vh]">
       <p data-testid="champion-answer" className="text-center">
         👑 ピリオドチャンピオン <strong className="text-amber-300">{champ.nickname}</strong> の答え:{" "}
-        <strong>{champ.answered ? orderLabel(choices, champ.selected) : "未回答"}</strong>
+        {champ.answered ? (
+          <strong data-testid="champion-order">
+            {champ.selected.map((id, i) => {
+              const mark = state.status !== "result" || revealed[i] === undefined ? "" : revealed[i] === id ? " ✓" : " ✗";
+              return (
+                <span key={id}>
+                  {i > 0 && " → "}
+                  {choiceLabel("order", choices.findIndex((c) => c.id === id))}
+                  <span className={mark === " ✓" ? "text-emerald-300" : "text-rose-400"}>{mark}</span>
+                </span>
+              );
+            })}
+          </strong>
+        ) : <strong>未回答</strong>}
       </p>
       {state.status === "result" && (
         <>
@@ -166,6 +179,9 @@ function BonusPanel({ state, question: q }: { state: SessionState; question: Ses
             <p data-testid="champion-verdict" className="reveal text-center text-[5vh] font-bold">
               {q.champion_correct ? "👑 チャンピオンは正解！" : "チャンピオンは不正解…"}
             </p>
+          )}
+          {q.answer_note && step >= total && (
+            <p data-testid="answer-note" className="reveal rounded-2xl bg-slate-800 px-[3vh] py-[2vh] text-center text-[3.4vh] whitespace-pre-wrap">{q.answer_note}</p>
           )}
           {q.order_winners && (
             <p data-testid="order-winners" className="reveal text-center">

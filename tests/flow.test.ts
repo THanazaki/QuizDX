@@ -430,6 +430,22 @@ describe("並べ替えクイズ", () => {
     await expect(none.show("並べ替え")).rejects.toThrow("question_unavailable");
   });
 
+  it("補足情報は、正解の公開が終わるまで返さない", async () => {
+    const note = short(1, "並べ替え", { kind: "order", correct_answers: ["c", "a", "d", "b"], answer_note: "補足です" });
+    const g = await game([short(1, "最終"), note], 2);
+    await round(g, "最終", [["a", 10], ["b", 20]]);
+    await g.show("並べ替え");
+    await g.go("start_answering");
+    await g.closeAfterDeadline();
+    await g.go("reveal_result");
+    await g.go("reveal_order_step");
+    expect((await g.view(g.ps[1])).question).not.toHaveProperty("answer_note");
+    await g.go("reveal_order_step");
+    await g.go("reveal_order_step");
+    expect((await g.view(g.ps[1])).question.answer_note).toBe("補足です");
+    await expect(call(players[0], "save_quiz", { p_quiz_id: null, p_title: "t", p_questions: [short(1, "x", { kind: "order", correct_answers: ["a", "b", "c", "d"], answer_note: "あ".repeat(501) })] })).rejects.toThrow();
+  });
+
   it("ピリオドを終了したあとでも、ボーナスを出題できる。終了後はもう一度ピリオドを終了する", async () => {
     const g = await bonusGame(2);
     await g.go("finish_period");

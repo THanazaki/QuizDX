@@ -11,7 +11,6 @@ export function QuestionList({ state, busy, go, children }: {
   const { questions, next_period_number: next, current, status } = state;
   const currentPeriod = questions.find((q) => q.id === current?.question_id)?.period_number;
   const periods = [...new Set(questions.map((q) => q.period_number))];
-  const remaining = questions.filter((q) => q.period_number === next && !q.presented).length;
   const live = status === "question_preview" || status === "answering" || status === "showing_distribution";
 
   return (
@@ -43,8 +42,6 @@ export function QuestionList({ state, busy, go, children }: {
                     </div>
                     {selectable && (
                       <button className="btn-sub shrink-0 border-indigo-400" aria-label={`出題: ${q.body || "画像・映像のみ"}`} disabled={busy || state.participants.length === 0} onClick={() => {
-                        if (q.is_final_of_period && remaining > 1 &&
-                          !confirm(`最終問題を出すと、残りの${remaining - 1}問は出題せずにピリオドが終わります。出題しますか？`)) return;
                         void go("show_question", { p_question_id: q.id });
                       }}>出題</button>
                     )}

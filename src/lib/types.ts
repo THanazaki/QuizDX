@@ -27,6 +27,8 @@ export type QuestionInput = {
   media?: Media | null;
   /** true なら、正解は複数あり、すべて選ばないと失格。 */
   multiple?: boolean;
+  /** 並べ替え（ボーナス）の、正解発表時に出す補足情報。 */
+  answer_note?: string | null;
 };
 
 /** 4択は choice_id ごと、並べ替えは order（回答された順番）ごとの人数。 */
@@ -48,6 +50,8 @@ export type SessionQuestion = {
   order_total?: number;
   champion_correct?: boolean;
   order_winners?: { entry_id: string; nickname: string }[];
+  /** 正解の公開が終わったとき、補足情報を出す。 */
+  answer_note?: string;
   /** 制限時間は、出題（シンキングタイム）から公開する。 */
   time_limit_seconds?: number;
   kind?: QuestionKind;

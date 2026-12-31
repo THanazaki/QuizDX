@@ -27,6 +27,7 @@ const blank = (): Draft => ({
   time_limit_seconds: TIME_LIMIT.choice,
   media: null,
   multiple: false,
+  answer_note: "",
 });
 
 export function QuizEditor({ quizId }: { quizId: string | null }) {
@@ -44,7 +45,7 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
         if (!quizId) return setPeriods([[blank()]]);
         const { data, error } = await supabase()
           .from("quizzes")
-          .select("title,questions(id,period_number,order_in_period,kind,body,choices,correct_answers,time_limit_seconds,media,multiple)")
+          .select("title,questions(id,period_number,order_in_period,kind,body,choices,correct_answers,time_limit_seconds,media,multiple,answer_note)")
           .eq("id", quizId).maybeSingle();
         if (error) throw error;
         if (!data) throw new Error("quiz_not_found");
@@ -53,7 +54,7 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
           (grouped[q.period_number - 1] ??= []).push({
             key: q.id, kind: q.kind, body: q.body, choices: q.choices,
             correct_answers: q.correct_answers, time_limit_seconds: q.time_limit_seconds, media: q.media ?? null,
-            multiple: q.multiple ?? false,
+            multiple: q.multiple ?? false, answer_note: q.answer_note ?? "",
           });
         }
         setTitle(data.title);
@@ -129,6 +130,7 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
           period_number: pi + 1, kind: q.kind, body: q.body, choices: q.choices,
           correct_answers: q.correct_answers, time_limit_seconds: q.time_limit_seconds, media: q.media ?? null,
           multiple: q.kind === "choice" && Boolean(q.multiple),
+          answer_note: q.kind === "order" ? q.answer_note?.trim() || null : null,
         })),
       );
       await rpc("save_quiz", { p_quiz_id: quizId, p_title: title, p_questions: questions });
@@ -227,6 +229,13 @@ export function QuizEditor({ quizId }: { quizId: string | null }) {
                     </label>
                   ))}
                 </div>
+              )}
+              {q.kind === "order" && (
+                <label className="flex flex-col gap-1 text-sm">
+                  正解発表時に表示する補足情報（任意。正解の順番をすべて公開したときに出ます）
+                  <textarea className="input" rows={2} maxLength={500} value={q.answer_note ?? ""}
+                    onChange={(e) => patch(pi, q.key, { answer_note: e.target.value })} />
+                </label>
               )}
               <label className="flex items-center gap-3 text-sm">
                 制限時間（秒）
