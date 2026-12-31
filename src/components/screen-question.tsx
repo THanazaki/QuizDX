@@ -1,14 +1,14 @@
 "use client";
 
 import { choiceLabel } from "@/lib/choices";
-import type { RoomQuestion, RoomState } from "@/lib/types";
-import type { Clocked } from "@/lib/use-room-state";
+import type { SessionQuestion, SessionState } from "@/lib/types";
+import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
 import { EliminatedList } from "./results";
 import { ScreenPeriodEnd } from "./screen-results";
 import { DistributionChart } from "./distribution-chart";
 
-export function ScreenQuestion({ state, question: q }: { state: Clocked<RoomState>; question: RoomQuestion }) {
+export function ScreenQuestion({ state, question: q }: { state: Clocked<SessionState>; question: SessionQuestion }) {
   const answering = state.status === "answering";
   const remaining = useRemaining(answering ? deadlineOf(state, q.deadline_at) : null);
   if (state.status === "period_finished") {

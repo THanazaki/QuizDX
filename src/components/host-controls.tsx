@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { rpc } from "@/lib/supabase/client";
 import type { HostState } from "@/lib/types";
-import type { Clocked } from "@/lib/use-room-state";
+import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
 import { DistributionChart } from "./distribution-chart";
 import { EliminatedList, RankingTable } from "./results";
@@ -30,7 +30,7 @@ export function useHostActions(state: HostState, refresh: () => Promise<void>) {
     setBusy(true);
     setError("");
     try {
-      await rpc(fn, { p_room_id: state.room_id, p_expected_version: state.version, ...args });
+      await rpc(fn, { p_expected_version: state.version, ...args });
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -47,7 +47,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
   error: string;
   go: Go;
 }) {
-  const { status, version, room_id, current, next_period_number: period } = state;
+  const { status, version, current, next_period_number: period } = state;
   const answering = status === "answering";
   const deadline = answering && current ? deadlineOf(state, current.deadline_at) : null;
   const remaining = useRemaining(deadline);
@@ -60,7 +60,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
     let active = true;
     const close = async () => {
       try {
-        await rpc("close_answering", { p_room_id: room_id, p_expected_version: version });
+        await rpc("close_answering", { p_expected_version: version });
       } catch {
         // 時計のずれや通信エラーのときは、少し待ってやり直す
         if (active) timer = setTimeout(close, 500);
@@ -73,7 +73,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
       active = false;
       clearTimeout(timer);
     };
-  }, [closesAt, room_id, version, refresh]);
+  }, [closesAt, version, refresh]);
 
   const question = state.questions.find((q) => q.id === current?.question_id);
   const gaps = current?.answers.filter((a) => a.timing_gap) ?? [];

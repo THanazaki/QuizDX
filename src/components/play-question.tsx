@@ -4,16 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { answerText, choiceLabel, orderLabel } from "@/lib/choices";
 import { errorMessage, isRejected } from "@/lib/errors";
 import { rpc } from "@/lib/supabase/client";
-import type { FinalResult, RoomQuestion, RoomState } from "@/lib/types";
-import type { Clocked } from "@/lib/use-room-state";
+import type { FinalResult, SessionQuestion, SessionState } from "@/lib/types";
+import type { Clocked } from "@/lib/use-session-state";
 import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
 import { REASON } from "./results";
 import { ErrorText } from "./ui";
 
 type Props = {
-  state: Clocked<RoomState>;
-  question: RoomQuestion;
-  me: NonNullable<RoomState["me"]>;
+  state: Clocked<SessionState>;
+  question: SessionQuestion;
+  me: NonNullable<SessionState["me"]>;
   reloaded: boolean;
   refresh: () => Promise<void>;
 };
@@ -82,7 +82,7 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
     for (;;) {
       try {
         const r = await rpc<{ selected: string[] }>("submit_answer", {
-          p_room_question_id: q.id, p_selected: choiceIds, p_client_elapsed_ms: elapsed,
+          p_question_id: q.id, p_selected: choiceIds, p_client_elapsed_ms: elapsed,
         });
         setPicked(r.selected);
         setSaved(true);
@@ -140,7 +140,7 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
   );
 }
 
-function ChampionLine({ outcome, me }: Pick<RoomState, "outcome"> & Pick<Props, "me">) {
+function ChampionLine({ outcome, me }: Pick<SessionState, "outcome"> & Pick<Props, "me">) {
   if (!outcome?.period_ended) return null;
   if (!outcome.champion) return <p className="text-lg font-bold">チャンピオンなし</p>;
   if (outcome.champion.entry_id === me.entry_id) {
@@ -149,7 +149,7 @@ function ChampionLine({ outcome, me }: Pick<RoomState, "outcome"> & Pick<Props, 
   return <p data-testid="champion" className="text-lg">ピリオドチャンピオン: <strong className="break-all text-amber-300">{outcome.champion.nickname}</strong></p>;
 }
 
-function Outcome({ state, question: q, me }: { state: RoomState; question: RoomQuestion; me: Props["me"] }) {
+function Outcome({ state, question: q, me }: { state: SessionState; question: SessionQuestion; me: Props["me"] }) {
   const text = (ids?: string[]) => answerText(q.kind, q.choices, ids);
   const revealed = state.status === "result";
   const eliminated = state.outcome?.eliminated.find((e) => e.entry_id === me.entry_id);

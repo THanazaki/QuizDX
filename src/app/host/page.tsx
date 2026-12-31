@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { HostGate } from "@/components/host-gate";
 
 export default function HostPage() {
-  redirect("/host/quizzes");
+  return <HostGate />;
 }

@@ -2,7 +2,7 @@
 export const isLocalDemo = /^http:\/\/(127\.0\.0\.1|localhost):/.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
 
 const FLAG = "quizdx-demo-player";
-const PLAYER_PATH = /^\/(player|join|rooms\/[^/]+\/play)$/;
+const PLAYER_PATH = /^\/(player|join|play)$/;
 
 /** このタブを、デモの解答者用にする。 */
 export function enableDemoPlayer() {

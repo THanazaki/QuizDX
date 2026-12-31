@@ -42,7 +42,7 @@ export function QuestionList({ state, busy, go, children }: {
                       <button className="btn-sub shrink-0 border-indigo-400" aria-label={`出題: ${q.body}`} disabled={busy || state.participants.length === 0} onClick={() => {
                         if (q.is_final_of_period && remaining > 1 &&
                           !confirm(`最終問題を出すと、残りの${remaining - 1}問は出題せずにピリオドが終わります。出題しますか？`)) return;
-                        void go("show_question", { p_room_question_id: q.id });
+                        void go("show_question", { p_question_id: q.id });
                       }}>出題</button>
                     )}
                   </li>

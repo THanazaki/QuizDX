@@ -1,22 +1,19 @@
-const PLAY = /^\/rooms\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/play$/;
+export type JoinTarget = { path: string; token: string | null } | null;
 
-export type JoinTarget = { path: string; roomId: string | null; token: string | null };
-
-/** 参加後の復帰先を検証する。`/rooms/<uuid>/play` と `token` だけを許可する。 */
+/** 参加後の復帰先を検証する。`/play` と、その `token` だけを許可し、それ以外は null を返す。 */
 export function parseNext(next: string | null | undefined): JoinTarget {
-  const home = { path: "/", roomId: null, token: null };
-  if (!next) return home;
+  if (!next) return null;
   const [path, query, ...rest] = next.split("?");
-  if (rest.length > 0 || !PLAY.test(path)) return home;
+  if (rest.length > 0 || path !== "/play") return null;
   const params = new URLSearchParams(query ?? "");
   const token = params.get("token");
   if ([...params.keys()].some((k) => k !== "token") || (token && !/^[0-9a-f]{32}$/.test(token))) {
-    return home;
+    return null;
   }
-  return { path: token ? `${path}?token=${token}` : path, roomId: path.split("/")[2], token: token || null };
+  return { path: token ? `${path}?token=${token}` : path, token: token || null };
 }
 
-export function joinPath(roomId: string, token?: string | null): string {
-  const next = `/rooms/${roomId}/play${token ? `?token=${token}` : ""}`;
-  return `/join?next=${encodeURIComponent(next)}`;
+/** 未参加の解答者を、ニックネーム入力画面へ送る。入力後は `/play` に戻る。 */
+export function joinPath(token?: string | null): string {
+  return `/join?next=${encodeURIComponent(`/play${token ? `?token=${token}` : ""}`)}`;
 }

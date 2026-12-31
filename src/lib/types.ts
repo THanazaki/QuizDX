@@ -1,4 +1,4 @@
-export type RoomStatus =
+export type SessionStatus =
   | "waiting"
   | "question_preview"
   | "answering"
@@ -25,7 +25,7 @@ export type QuestionInput = {
 export type Distribution = { choice_id?: string; order?: string[]; count: number }[];
 
 /** 段階に応じて公開された値だけが入る。 */
-export type RoomQuestion = {
+export type SessionQuestion = {
   id: string;
   body: string;
   period_number: number;
@@ -60,28 +60,26 @@ export type FinalResult = {
   period_champions: { period_number: number; nickname: string | null }[];
 };
 
-export type RoomState = {
-  room_id: string;
+export type SessionState = {
   title: string;
-  status: RoomStatus;
+  status: SessionStatus;
   version: number;
   server_now: string;
   participant_count: number;
   alive_count: number;
   me?: { entry_id: string; nickname: string; standing: Standing };
-  question?: RoomQuestion;
+  question?: SessionQuestion;
   outcome?: Outcome;
   final?: FinalResult;
   join_token?: string;
 };
 
 export type HostState = {
-  room_id: string;
   title: string;
-  status: RoomStatus;
+  quiz_id: string | null;
+  status: SessionStatus;
   version: number;
   server_now: string;
-  is_public: boolean;
   next_period_number: number | null;
   outcome?: Outcome;
   final?: FinalResult;
@@ -112,13 +110,5 @@ export type HostState = {
   })[];
 };
 
-export type HostRoom = {
-  id: string;
-  title: string;
-  status: RoomStatus;
-  archived: boolean;
-  participant_count: number;
-  created_at: string;
-};
-
-export type PublicRoom = { id: string; title: string; status: RoomStatus; participant_count: number };
+/** /host が操作画面・確保・引き継ぎのどれを出すか決める。 */
+export type HostStatus = { host_claimed: boolean; is_host: boolean };

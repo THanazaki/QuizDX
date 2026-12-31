@@ -8,7 +8,7 @@ import { ErrorText } from "./ui";
 
 const RETRY_MS = [3000, 6000, 12000];
 
-export function JoinForm({ path, roomId, token }: { path: string; roomId: string; token: string | null }) {
+export function JoinForm({ path, token }: { path: string; token: string | null }) {
   const router = useRouter();
   const [nickname, setNickname] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ export function JoinForm({ path, roomId, token }: { path: string; roomId: string
     for (let i = 0; ; i++) {
       try {
         await ensureSession();
-        await rpc("join_room", { p_room_id: roomId, p_nickname: nickname, p_token: token });
+        await rpc("join_session", { p_nickname: nickname, p_token: token });
         router.replace(path);
         return;
       } catch (err) {

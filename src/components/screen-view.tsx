@@ -3,26 +3,26 @@
 import { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { ensureSession, rpc } from "@/lib/supabase/client";
-import type { RoomState } from "@/lib/types";
-import { useRoomState } from "@/lib/use-room-state";
+import type { SessionState } from "@/lib/types";
+import { useSessionState } from "@/lib/use-session-state";
 import { ScreenFinal } from "./screen-results";
 import { ScreenQuestion } from "./screen-question";
 import { JoinQr } from "./join-qr";
 import { ErrorText, Loading, Page, Reconnecting } from "./ui";
 
-const pollMs = (s: RoomState | null) => (s?.status === "waiting" ? 3000 : 10000);
+const pollMs = (s: SessionState | null) => (s?.status === "waiting" ? 3000 : 10000);
 
-export function ScreenView({ roomId, token }: { roomId: string; token: string | null }) {
+export function ScreenView({ token }: { token: string | null }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const { state, fatal, online } = useRoomState<RoomState>("get_room_state", roomId, ready, pollMs);
+  const { state, fatal, online } = useSessionState<SessionState>("get_session_state", ready, pollMs);
 
   useEffect(() => {
     void (async () => {
       try {
         await ensureSession();
         if (token) {
-          await rpc("register_screen", { p_room_id: roomId, p_token: token });
+          await rpc("register_screen", { p_token: token });
           // 投影画面にトークンを映さない
           window.history.replaceState(null, "", window.location.pathname);
         }
@@ -31,7 +31,7 @@ export function ScreenView({ roomId, token }: { roomId: string; token: string | 
         setError(errorMessage(e));
       }
     })();
-  }, [roomId, token]);
+  }, [token]);
 
   if (error || fatal) {
     return (
@@ -49,7 +49,7 @@ export function ScreenView({ roomId, token }: { roomId: string; token: string | 
       <h1 className="text-[6vh] leading-tight font-bold break-all">{state.title}</h1>
       {state.join_token && (
         <>
-          <JoinQr roomId={roomId} token={state.join_token} className="h-[55vh] rounded-2xl" />
+          <JoinQr token={state.join_token} className="h-[55vh] rounded-2xl" />
           <p className="text-[4vh]">スマートフォンのカメラで読み取って参加</p>
         </>
       )}
