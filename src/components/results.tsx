@@ -30,16 +30,16 @@ export function EliminatedList({ eliminated, limit = Infinity }: { eliminated: O
 /** 1人ずつ表示する間隔（秒）。 */
 const STEP_S = 1;
 
-/** 正解者の押した順。発表待ちの1人は「？？？」で示す（名前はまだ端末に届いていない）。 */
-export function PressRanking({ ranking, columns = false }: { ranking: Ranking; columns?: boolean }) {
+/**
+ * 正解者の押した順。最終問題は「早押しベスト10」で、下（10位側）から上へ1位まで順に出す。
+ * それ以外は「早押しワースト10」で、上から下へ最遅まで順に出す。発表待ちの1人は、名前もまだ端末に届いていない。
+ */
+export function PressRanking({ ranking }: { ranking: Ranking }) {
   const slowest = ranking.kind === "slowest";
-  const shown = ranking.entries.length + (ranking.pending ? 1 : 0);
   return (
-    <section data-testid="press-ranking" aria-label={slowest ? "最後に押した人" : "最初に押した人"} className="flex flex-col gap-[0.5em]">
-      <h2 className="font-bold text-amber-300">
-        {slowest ? `正解者の中で最後に押した${shown}人（早い順）` : `最初に押した${shown}人（遅い順）`}
-      </h2>
-      <ol className={columns ? "grid grid-flow-col grid-rows-5 gap-x-[2em] gap-y-[0.2em]" : "flex flex-col gap-[0.2em]"}>
+    <section data-testid="press-ranking" aria-label={slowest ? "早押しワースト10" : "早押しベスト10"} className="flex flex-col gap-[0.5em]">
+      <h2 className="font-bold text-amber-300">{slowest ? "早押しワースト10" : "早押しベスト10"}</h2>
+      <ol className={`flex gap-[0.2em] ${slowest ? "flex-col" : "flex-col-reverse"}`}>
         {ranking.entries.map((e, i) => (
           <li key={e.entry_id} className="reveal flex items-baseline gap-[0.6em]" style={{ animationDelay: ranking.pending ? `${i * STEP_S}s` : "0s" }}>
             <span className="w-[3.5em] text-right text-slate-400 tabular-nums">{e.rank}位</span>
@@ -47,12 +47,6 @@ export function PressRanking({ ranking, columns = false }: { ranking: Ranking; c
             <span className="tabular-nums">{(e.response_time_ms / 1000).toFixed(2)}秒</span>
           </li>
         ))}
-        {ranking.pending && (
-          <li data-testid="press-pending" className="reveal flex animate-pulse items-baseline gap-[0.6em] text-amber-300" style={{ animationDelay: `${ranking.entries.length * STEP_S}s` }}>
-            <span className="w-[3.5em] text-right">{slowest ? "最遅" : "最速"}</span>
-            <strong className="flex-1">？？？</strong>
-          </li>
-        )}
       </ol>
     </section>
   );

@@ -55,7 +55,7 @@ test("3択・画像付きの選択肢・正解の後決めの問題を作り、�
   await expect(play.getByTestId("outcome")).toContainText("正解");
   await expect(screen.getByTestId("choice-a")).toContainText("✓ 正解");
 
-  await host.getByRole("button", { name: "最初に押した10人を表示" }).click();
+  await host.getByRole("button", { name: "早押しベスト10を表示" }).click();
   await host.getByRole("button", { name: "最速の人を発表" }).click();
   await host.getByRole("button", { name: "ピリオドを終了" }).click();
   await host.getByRole("button", { name: "総合結果を発表" }).click();

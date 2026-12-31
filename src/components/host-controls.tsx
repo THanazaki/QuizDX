@@ -90,6 +90,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
   }, [closesAt, version, refresh]);
 
   const question = state.questions.find((q) => q.id === current?.question_id);
+  const hasNextPeriod = Boolean(question && state.questions.some((x) => x.period_number > question.period_number && !x.presented));
   const gaps = current?.answers.filter((a) => a.timing_gap) ?? [];
   const showQuestion = question && status !== "period_finished" && status !== "game_finished";
 
@@ -131,7 +132,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
       )}
       {status === "result" && state.ranking_pending && !state.ranking_started && (
         <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("start_ranking")}>
-          {state.ranking?.kind === "fastest" ? "最初に押した10人を表示" : "最後に押した10人を表示"}
+          {state.ranking?.kind === "fastest" ? "早押しベスト10を表示" : "早押しワースト10を表示"}
         </button>
       )}
       {status === "result" && state.ranking_pending && state.ranking_started && (
@@ -139,7 +140,14 @@ export function HostControls({ state, refresh, busy, error, go }: {
           {state.ranking?.kind === "fastest" ? "最速の人を発表" : "最遅の人を発表"}
         </button>
       )}
-      {status === "result" && !state.ranking_pending && period === null && <button className="btn" disabled={busy} onClick={() => go("finish_period")}>ピリオドを終了</button>}
+      {status === "result" && !state.ranking_pending && period === null && (
+        <>
+          <p className="rounded-lg bg-indigo-950 px-4 py-3 text-indigo-100">
+            ピリオド {question?.period_number} は終了しました。{hasNextPeriod ? "次のピリオドの問題は、「ピリオドを終了」を押すと選べます。次のピリオドでは全員が復活します。" : "「ピリオドを終了」のあと、総合結果を発表できます。"}
+          </p>
+          <button className="btn" disabled={busy} onClick={() => go("finish_period")}>ピリオドを終了{hasNextPeriod ? "（次のピリオドへ）" : ""}</button>
+        </>
+      )}
       {status === "period_finished" && period === null && (
         <button className="btn" disabled={busy} onClick={() => {
           if (confirm("ゲームを終了して、総合結果を発表しますか？ 終了後は再開できません。")) void go("finish_game");
@@ -147,7 +155,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
       )}
       {choosing && (
         <p className="rounded-lg bg-indigo-950 px-4 py-3 text-indigo-100">
-          {state.participants.length === 0 ? "参加者が入ると出題できます。" : `問題リストから、ピリオド ${period} の次の問題を選んで出題してください。`}
+          {state.participants.length === 0 ? "参加者が入ると出題できます。" : status === "period_finished" ? `ピリオド ${period} の問題を、問題リストから選んで出題してください。全員が復活します。` : `問題リストから、ピリオド ${period} の次の問題を選んで出題してください。`}
         </p>
       )}
 

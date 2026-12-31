@@ -60,7 +60,7 @@ test("ピリオドの最後に並べ替えクイズを出題して回答でき�
   await host.getByRole("button", { name: "正解発表" }).click();
   await expect(screen.getByTestId("correct-order")).toContainText("B → D → A → C（1人）");
   // 押した順は、問題とは別の画面に出る
-  await host.getByRole("button", { name: "最初に押した10人を表示" }).click();
+  await host.getByRole("button", { name: "早押しベスト10を表示" }).click();
   await expect(screen.getByTestId("press-ranking")).toBeVisible();
   await expect(screen.getByTestId("correct-order")).toHaveCount(0);
   await host.getByRole("button", { name: "最速の人を発表" }).click();
