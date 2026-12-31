@@ -121,11 +121,11 @@ sequenceDiagram
 ## 総合集計
 ```sql
 select e.id, e.nickname,
-       count(*) as correct_count,
-       sum(a.response_time_ms) as total_ms,
-       rank() over (order by count(*) desc, sum(a.response_time_ms)) as rank
+       count(a.entry_id) as correct_count,
+       coalesce(sum(a.response_time_ms), 0) as total_ms,
+       rank() over (order by count(a.entry_id) desc, coalesce(sum(a.response_time_ms), 0)) as rank
 from session_entries e
-join answers a on a.entry_id = e.id and a.is_correct
+left join answers a on a.entry_id = e.id and a.is_correct
 group by e.id, e.nickname;
 ```
-`rank = 1` の全員を総合優勝とする（完全に同じなら同時優勝）。正解が0問の人は結果に含まれない。該当者がいなければ「総合優勝なし」と表示する。
+`rank = 1` の全員を総合優勝とする（完全に同じなら同時優勝）。参加者全員を結果に含め、正解が0問の人は末尾の同順位とする（総合優勝の対象にはしない）。該当者がいなければ「総合優勝なし」と表示する。

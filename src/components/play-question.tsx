@@ -207,7 +207,7 @@ function Outcome({ state, question: q, me }: { state: SessionState; question: Se
 
 export function PlayFinal({ final, me }: { final: FinalResult; me: Props["me"] }) {
   const mine = final.ranking.find((r) => r.entry_id === me.entry_id);
-  const winners = final.ranking.filter((r) => r.rank === 1);
+  const winners = final.ranking.filter((r) => r.rank === 1 && r.correct_count > 0);
   const complete = final.revealed >= final.top_count;
   if (!mine && !complete) {
     return (
@@ -221,11 +221,11 @@ export function PlayFinal({ final, me }: { final: FinalResult; me: Props["me"] }
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center gap-6 p-6 text-center">
       <h1 className="text-xl font-bold">総合結果</h1>
-      {mine?.rank === 1 && complete && <p className="reveal w-full rounded-2xl bg-amber-400 px-4 py-6 text-3xl font-bold text-slate-950">🏆 {winners.length > 1 ? "同時優勝" : "総合優勝"}！</p>}
+      {mine?.rank === 1 && mine.correct_count > 0 && complete && <p className="reveal w-full rounded-2xl bg-amber-400 px-4 py-6 text-3xl font-bold text-slate-950">🏆 {winners.length > 1 ? "同時優勝" : "総合優勝"}！</p>}
       <div className="card w-full">
         <p className="break-all">{me.nickname}</p>
         <p data-testid="my-rank" className="text-5xl font-bold">{mine ? `${mine.rank}位` : "順位なし"}</p>
-        <p className="mt-2 text-slate-300">{mine ? `正解 ${mine.correct_count}問・合計 ${(mine.total_ms / 1000).toFixed(2)}秒` : "正解が1問以上の人が順位の対象です"}</p>
+        <p className="mt-2 text-slate-300">{mine ? `正解 ${mine.correct_count}問${mine.correct_count > 0 ? `・合計 ${(mine.total_ms / 1000).toFixed(2)}秒` : ""}` : ""}</p>
       </div>
       {complete && <p>総合優勝: <strong className="break-all text-amber-300">{winners.map((w) => w.nickname).join("、") || "なし"}</strong></p>}
     </main>

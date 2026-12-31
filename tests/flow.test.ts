@@ -354,11 +354,14 @@ describe("判定", () => {
     expect(final.ranking.map((r: Record<string, unknown>) => [r.rank, r.nickname])).toEqual([[1, "p0"], [1, "p1"]]);
   });
 
-  it("正解が1問もなければ総合優勝なし", async () => {
+  it("正解が1問もなくても全員を順位に載せ、総合優勝はなし", async () => {
     const g = await game([short(1, "Q1")]);
     await round(g, "Q1", [["b", 10], null]);
     await g.go("finish_period");
-    expect((await g.go("finish_game")).final).toMatchObject({ ranking: [], total: 0, period_champions: [{ period_number: 1, nickname: null }] });
+    expect((await g.go("finish_game")).final).toMatchObject({
+      ranking: [{ nickname: "p0", correct_count: 0, total_ms: 0, rank: 1 }, { nickname: "p1", correct_count: 0, total_ms: 0, rank: 1 }],
+      total: 2, period_champions: [{ period_number: 1, nickname: null }],
+    });
   });
 });
 
@@ -411,7 +414,7 @@ describe("並べ替えクイズ", () => {
     await g.go("finish_game");
     // 総合成績には含めない（正解は最終問題の分だけ）
     const { final } = await g.state();
-    expect(final.ranking.map((r: { nickname: string; correct_count: number }) => [r.nickname, r.correct_count])).toEqual([["p0", 1]]);
+    expect(final.ranking.map((r: { nickname: string; correct_count: number }) => [r.nickname, r.correct_count])).toEqual([["p0", 1], ["p1", 0], ["p2", 0]]);
   });
 
   it("チャンピオンが正解なら、ほかの正解者の公開はできない。チャンピオンがいないピリオドでは出せない", async () => {

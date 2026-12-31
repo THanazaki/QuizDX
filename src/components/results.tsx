@@ -53,7 +53,7 @@ export function PressRanking({ ranking }: { ranking: Ranking }) {
 }
 
 export function RankingTable({ final, limit = Infinity }: { final: FinalResult; limit?: number }) {
-  if (final.ranking.length === 0) return <p className="font-bold">総合優勝なし（正解者がいませんでした）</p>;
+  if (final.ranking.length === 0) return <p className="font-bold">参加者がいません</p>;
   return (
     <table data-testid="ranking" className="w-full text-left">
       <caption className="sr-only">総合順位</caption>
@@ -62,11 +62,11 @@ export function RankingTable({ final, limit = Infinity }: { final: FinalResult; 
       </thead>
       <tbody>
         {final.ranking.slice(0, limit).map((r) => (
-          <tr key={r.entry_id} className={`border-t border-slate-700 ${r.rank === 1 ? "font-bold text-amber-300" : ""}`}>
+          <tr key={r.entry_id} className={`border-t border-slate-700 ${r.rank === 1 && r.correct_count > 0 ? "font-bold text-amber-300" : ""}`}>
             <td className="py-[0.3em] whitespace-nowrap">{r.rank}位</td>
             <td className="break-all">{r.nickname}</td>
             <td className="text-right tabular-nums">{r.correct_count}問</td>
-            <td className="text-right tabular-nums">{(r.total_ms / 1000).toFixed(2)}秒</td>
+            <td className="text-right tabular-nums">{r.correct_count > 0 ? `${(r.total_ms / 1000).toFixed(2)}秒` : "—"}</td>
           </tr>
         ))}
       </tbody>

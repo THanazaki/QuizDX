@@ -151,7 +151,7 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
   await revealFinal(host);
   await expect(screen.getByTestId("winners")).toHaveText("たろう");
   await expect(taro.getByTestId("my-rank")).toHaveText("1位");
-  await expect(jiro.getByTestId("my-rank")).toHaveText("順位なし");
+  await expect(jiro.getByTestId("my-rank")).toHaveText(/^\d+位$/);
   await expect(host.getByTestId("ranking")).toContainText("さぶろう");
   await shot("final", screen);
   await shot("playfinal", taro);

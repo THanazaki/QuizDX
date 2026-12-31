@@ -132,7 +132,7 @@ type HostState = {
   questions: { id: string; body: string; period_number: number; presented: boolean }[];
   current?: { deadline_at: string; grace_ms: number };
   outcome?: { eliminated: { nickname: string }[]; champion?: { nickname: string } | null };
-  final?: { ranking: { nickname: string; rank: number }[] };
+  final?: { ranking: { nickname: string; rank: number; correct_count: number }[] };
 };
 
 /** 司会を自動で進める。途中で別のブラウザが復旧コードで引き継いだら、そこで止まる。 */
@@ -149,7 +149,7 @@ async function autoHost(c: SupabaseClient) {
         await go("reveal_final_next");
         continue;
       }
-      console.log(`総合優勝: ${s.final?.ranking.filter((r) => r.rank === 1).map((r) => r.nickname).join("、") || "なし"}`);
+      console.log(`総合優勝: ${s.final?.ranking.filter((r) => r.rank === 1 && r.correct_count > 0).map((r) => r.nickname).join("、") || "なし"}`);
       return;
     }
     if (s.status === "question_preview") {
