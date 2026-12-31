@@ -48,7 +48,7 @@ const submit = (p: SupabaseClient, id: string, selected: unknown, ms: number | n
 describe("進行", () => {
   it("段階ごとに、公開してよい値だけを返す", async () => {
     const g = await game([short(1, "Q1"), short(1, "Q2"), short(2, "Q3")]);
-    const base = ["body", "id", "number", "period_number"];
+    const base = ["body", "id", "media", "number", "period_number"];
     const keys = async (p: SupabaseClient) => Object.keys((await g.view(p)).question).sort();
 
     const id = await g.show("Q1");
@@ -65,10 +65,11 @@ describe("進行", () => {
 
     // 締切後は、分布を司会者が表示するまで人数だけを返す
     expect((await g.closeAfterDeadline(false)).status).toBe("answer_closed");
-    expect(await keys(g.ps[0])).toEqual([...answering, "my_answer"].sort());
+    // 最終問題かどうかは、回答の締切後から返す（回答中は返さない）
+    expect(await keys(g.ps[0])).toEqual([...answering, "my_answer", "is_final_of_period"].sort());
     await expect(g.go("reveal_result")).rejects.toThrow("invalid_transition");
     await g.go("show_distribution");
-    const distribution = [...answering, "my_answer", "distribution"].sort();
+    const distribution = [...answering, "my_answer", "is_final_of_period", "distribution"].sort();
     expect(await keys(g.ps[0])).toEqual(distribution);
     expect(await g.view(g.ps[0])).not.toHaveProperty("outcome");
     expect((await g.view(g.ps[0])).alive_count).toBe(2);
@@ -76,7 +77,7 @@ describe("進行", () => {
     await g.go("reveal_result");
     const views = await Promise.all(g.ps.map(g.view));
     expect(Object.keys(views[0].question).sort()).toEqual(
-      [...distribution, "correct_answers", "correct_count", "is_final_of_period", "my_correct"].sort());
+      [...distribution, "correct_answers", "correct_count", "my_correct"].sort());
     expect(views.map((v) => v.question.my_correct)).toEqual([true, false]);
     expect(views[0]).not.toHaveProperty("final");
     expect(views[0].question.distribution.map((d: { count: number }) => d.count)).toEqual([1, 1, 0, 0]);
@@ -273,6 +274,7 @@ describe("判定", () => {
     expect(await standings()).toEqual({ p0: "alive", p1: "eliminated", p2: "alive", 途中参加: "eliminated" });
     await g.go("finish_period");
     await g.go("finish_game");
+    for (let i = 0; i < 3; i++) await g.go("reveal_final_next"); // 総合成績を、最下位から1人ずつ表示
     const { final, outcome } = await g.view(g.ps[0]);
     expect(outcome).toBeUndefined();
     expect(final.ranking.map((r: Record<string, unknown>) => [r.rank, r.nickname, r.correct_count, r.total_ms])).toEqual([
@@ -354,7 +356,7 @@ describe("判定", () => {
     const g = await game([short(1, "Q1")]);
     await round(g, "Q1", [["b", 10], null]);
     await g.go("finish_period");
-    expect((await g.go("finish_game")).final).toEqual({ ranking: [], period_champions: [{ period_number: 1, nickname: null }] });
+    expect((await g.go("finish_game")).final).toMatchObject({ ranking: [], total: 0, period_champions: [{ period_number: 1, nickname: null }] });
   });
 });
 
@@ -390,4 +392,67 @@ describe("並べ替えクイズ", () => {
   ])("保存を拒否する: %s", async (_, questions, code) => {
     await expect(call(players[0], "save_quiz", { p_quiz_id: null, p_title: "t", p_questions: questions })).rejects.toThrow(code);
   });
+describe("問題作成ルール", () => {
+  const img = (n: string) => ({ kind: "image", path: `00000000-0000-4000-8000-00000000000${n}/00000000-0000-4000-8000-00000000000${n}.png` });
+  it("2〜6択の問題を出題でき、選択肢の画像は回答開始まで、問題文の画像は出題から返す", async () => {
+    const six = "abcdef".split("").map((id, i) => ({ id, text: i === 1 ? "" : `選択肢${id}`, ...(i === 1 ? { media: img("2") } : {}) }));
+    const g = await game([
+      short(1, "六択", { choices: six, correct_answers: ["b"], media: img("1") }),
+      short(1, "二択", { choices: six.slice(0, 2).map((c) => ({ ...c, text: c.text || "x" })), correct_answers: ["a"] }),
+    ]);
+    const id = await g.show("六択");
+    const pre = (await g.view(g.ps[0])).question;
+    expect(pre.media).toEqual(img("1"));
+    expect(pre).not.toHaveProperty("choices"); // 選択肢の画像は、回答開始まで返さない
+    await g.go("start_answering");
+    const q = (await g.view(g.ps[0])).question;
+    expect(q.choices).toHaveLength(6);
+    expect(q.choices[1].media).toEqual(img("2"));
+    await submit(g.ps[0], id, ["b"], 5);
+  });
+
+  it("正解を後で決める問題は、司会者が選ぶまで正解発表できない", async () => {
+    const g = await game([short(1, "後決め", { correct_answers: [] }), short(1, "最終")]);
+    const id = await g.show("後決め");
+    await g.go("start_answering");
+    await submit(g.ps[0], id, ["c"], 10);
+    await submit(g.ps[1], id, ["a"], 20);
+    await expect(g.go("set_correct_answers", { p_ids: ["c"] })).rejects.toThrow("invalid_transition"); // 締切前
+    await g.closeAfterDeadline();
+    await expect(g.go("reveal_result")).rejects.toThrow("correct_not_set");
+    await expect(g.go("set_correct_answers", { p_ids: ["z"] })).rejects.toThrow("invalid_question");
+    expect((await g.state()).questions.find((x: { body: string }) => x.body === "後決め")).toMatchObject({ correct_unset: true });
+    await g.go("set_correct_answers", { p_ids: ["c"] });
+    const s = await g.go("reveal_result");
+    expect((await g.view(g.ps[0])).question).toMatchObject({ correct_answers: ["c"], my_correct: true });
+    expect(s.status).toBe("result");
+  });
+
+  it("正解を設定済みの問題は、司会者が正解を変えられない", async () => {
+    const g = await game([short(1, "Q1"), short(1, "最終")]);
+    await g.show("Q1");
+    await g.go("start_answering");
+    await g.closeAfterDeadline();
+    await expect(g.go("set_correct_answers", { p_ids: ["b"] })).rejects.toThrow("invalid_transition");
+  });
+
+  it("総合成績は、司会者の操作で10位から1人ずつ公開する。11位以下は先に返す", async () => {
+    const g = await game([short(1, "Q1")], 3);
+    await round(g, "Q1", [["a", 10], ["a", 20], ["a", 30]]);
+    await g.go("finish_period");
+    await g.go("finish_game");
+    const names = async () => (await g.view(g.ps[2])).final.ranking.map((r: { nickname: string }) => r.nickname);
+    expect(await names()).toEqual([]);
+    await g.go("reveal_final_next");
+    expect(await names()).toEqual(["p2"]);
+    expect((await g.view(g.ps[2])).final).toMatchObject({ total: 3, top_count: 3, revealed: 1 });
+    await g.go("reveal_final_next");
+    await g.go("reveal_final_next");
+    expect(await names()).toEqual(["p0", "p1", "p2"]);
+    await expect(g.go("reveal_final_next")).rejects.toThrow("invalid_transition");
+    // 司会者には、公開前から全順位を返す
+    expect((await g.state()).final.ranking).toHaveLength(3);
+  });
+});
+
 });

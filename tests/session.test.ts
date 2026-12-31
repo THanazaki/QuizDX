@@ -16,7 +16,11 @@ describe("クイズ", () => {
 
   it.each([
     ["正解が選択肢にない", [q(1, "x", { correct_answers: ["z"] })], "invalid_question"],
-    ["正解がない", [q(1, "x", { correct_answers: [] })], "invalid_question"],
+    ["並べ替えの正解がない", [q(1, "x", { kind: "order", correct_answers: [] })], "invalid_question"],
+    ["選択肢が7つ", [q(1, "x", { choices: "abcdefg".split("").map((id) => ({ id, text: id })) })], "invalid_question"],
+    ["選択肢が1つ", [q(1, "x", { choices: [{ id: "a", text: "1" }] })], "invalid_question"],
+    ["文字も画像もない選択肢", [q(1, "x", { choices: [{ id: "a", text: "" }, { id: "b", text: "2" }] })], "invalid_question"],
+    ["不正なメディア", [q(1, "x", { media: { kind: "image", path: "../etc/passwd" } })], "invalid_question"],
     ["選択肢のIDが重複", [q(1, "x", { choices: [{ id: "a", text: "1" }, { id: "a", text: "2" }] })], "invalid_question"],
     ["選択肢が配列でない", [q(1, "x", { choices: "a" })], "invalid_question"],
     ["制限時間が範囲外", [q(1, "x", { time_limit_seconds: 301 })], "invalid_question"],
@@ -168,7 +172,7 @@ describe("リセット", () => {
     await call(host, "close_session");
     await call(host, "close_session"); // 再送しても同じ
     await expect(join(await user(), "q", (await call(host, "get_host_links")).join_token)).rejects.toThrow("session_finished");
-    expect(await call(p, "get_session_state")).toMatchObject({ status: "game_finished", final: { ranking: [], period_champions: [] } });
+    expect(await call(p, "get_session_state")).toMatchObject({ status: "game_finished", final: { ranking: [], total: 0, period_champions: [] } });
     await call(host, "reset_session");
     expect((await call(host, "get_host_state")).status).toBe("waiting");
   });
