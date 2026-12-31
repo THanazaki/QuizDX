@@ -24,7 +24,7 @@ export async function resetSession() {
   await ok(db.from("users").update({ role: "player" }).eq("role", "host"));
   await ok(db.from("session_state").update({
     host_id: null, quiz_id: null, title: "クイズ大会", status: "waiting",
-    current_period_id: null, current_question_id: null, finished_at: null,
+    current_period_id: null, current_question_id: null, finished_at: null, ranking_pending: false,
   }).eq("id", 1));
   // 版番号は戻さない（購読中の端末が古い状態へ戻らないように、通知は増分で出す）
   const { data } = await db.from("session_state").select("version").eq("id", 1).single();

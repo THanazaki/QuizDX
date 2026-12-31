@@ -25,7 +25,9 @@ describe("デモモード", () => {
       for (let i = 0; ; i++) {
         try { await go("close_answering"); break; } catch (e) { if (i > 20 || !String(e).includes("too_early")) throw e; await sleep(100); }
       }
+      await go("show_distribution");
       await go("reveal_result");
+      if (s.ranking_pending) await go("reveal_ranking");
       ended = s.outcome.period_ended;
     }
     expect(ended).toBe(true);
