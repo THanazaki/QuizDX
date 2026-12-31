@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { becomeHost, playUrl, useQuiz } from "./session";
+import { becomeHost, playUrl, revealFinal, useQuiz } from "./session";
 
 /** 繰り返さない演出がすべて終わるまで待つ */
 const finishAnimations = (page: Page) =>
@@ -117,15 +117,20 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
 
   // 最終問題であることは、正解発表で初めて分かる
   await host.getByRole("button", { name: "出題: 日本で一番高い山は？" }).click();
+  await expect(screen.getByTestId("short-limit")).toHaveText("8秒でお答えください");
+  await expect(taro.getByTestId("short-limit")).toHaveText("8秒でお答えください");
   await host.getByRole("button", { name: "回答開始" }).click();
+  await expect(screen.getByTestId("final-flag")).toHaveCount(0); // 最終問題かどうかは、回答中は伏せる
   await taro.getByRole("button", { name: "富士山" }).tap();
   await expect(jiro.getByRole("button", { name: "富士山" })).toBeDisabled();
   await expect(jiro.getByTestId("standing")).toContainText("失格");
   await expect(status).toHaveText("回答締切");
+  // タイマーが0になって2秒後に、最終問題であることを表示する
+  await expect(screen.getByTestId("final-flag")).toBeVisible({ timeout: 4000 });
+  await expect(taro.getByTestId("final-flag")).toBeVisible();
   await host.getByRole("button", { name: "分布を表示" }).click();
   await expect(status).toHaveText("分布を表示中");
   await expect(screen.getByTestId("choice-a")).toContainText("1人");
-  await expect(screen.getByText(/最終問題/)).toHaveCount(0);
   await host.getByRole("button", { name: "正解発表" }).click();
   await expect(screen.getByText(/最終問題でした/)).toBeVisible();
   // 最終問題は、最初に押した10人を表示してから、最速の人を司会者が発表するまで、チャンピオンも伏せる
@@ -143,6 +148,8 @@ test("3端末で出題から正解発表、終了まで進行する", async ({ b
   await shot("champion", screen);
   await host.getByRole("button", { name: "総合結果を発表" }).click();
   await expect(status).toHaveText("ゲーム終了");
+  await expect(taro.getByTestId("my-rank")).toContainText("お待ちください");
+  await revealFinal(host);
   await expect(screen.getByTestId("winners")).toHaveText("たろう");
   await expect(taro.getByTestId("my-rank")).toHaveText("1位");
   await expect(jiro.getByTestId("my-rank")).toHaveText("順位なし");

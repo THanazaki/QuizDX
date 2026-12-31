@@ -8,7 +8,10 @@ export type SessionStatus =
   | "period_finished"
   | "game_finished";
 
-export type Choice = { id: string; text: string };
+/** 画像・映像。path は Storage（quiz-media）内のパス。 */
+export type Media = { kind: "image" | "video"; path: string };
+
+export type Choice = { id: string; text: string; media?: Media | null };
 
 export type QuestionKind = "choice" | "order";
 
@@ -18,8 +21,10 @@ export type QuestionInput = {
   kind: QuestionKind;
   body: string;
   choices: Choice[];
+  /** 空なら、司会者が回答締切後に選ぶ（4択のみ）。 */
   correct_answers: string[];
   time_limit_seconds: number;
+  media?: Media | null;
 };
 
 /** 4択は choice_id ごと、並べ替えは order（回答された順番）ごとの人数。 */
@@ -31,9 +36,11 @@ export type SessionQuestion = {
   body: string;
   period_number: number;
   number: number;
+  media?: Media | null;
+  /** 制限時間は、出題（シンキングタイム）から公開する。 */
+  time_limit_seconds?: number;
   kind?: QuestionKind;
   choices?: Choice[];
-  time_limit_seconds?: number;
   deadline_at?: string;
   grace_ms?: number;
   my_answer?: { selected: string[]; response_time_ms: number };
@@ -66,8 +73,15 @@ export type Ranking = {
   entries: { rank: number; entry_id: string; nickname: string; response_time_ms: number }[];
 };
 
+/** 総合成績。端末には、公開済みの順位だけが入る（11位以下は先に、トップ10は司会者の操作で10位から1人ずつ）。 */
 export type FinalResult = {
-  ranking: { entry_id: string; nickname: string; correct_count: number; total_ms: number; rank: number }[];
+  ranking: { entry_id: string; nickname: string; correct_count: number; total_ms: number; rank: number; position: number }[];
+  /** 順位の対象（正解が1問以上）の人数。 */
+  total: number;
+  /** トップ10の人数（10人未満なら全員）。 */
+  top_count: number;
+  /** トップ10のうち公開済みの人数。 */
+  revealed: number;
   period_champions: { period_number: number; nickname: string | null }[];
 };
 
@@ -94,6 +108,7 @@ export type HostState = {
   ranking_pending: boolean;
   /** 押した順の表示を始めたか。始めるまでは、正解だけが公開端末に出る。 */
   ranking_started: boolean;
+  final_cursor: number;
   ranking?: Ranking;
   status: SessionStatus;
   version: number;
@@ -124,6 +139,7 @@ export type HostState = {
     id: string;
     order_in_period: number;
     is_final_of_period: boolean;
+    correct_unset: boolean;
     presented: boolean;
   })[];
 };

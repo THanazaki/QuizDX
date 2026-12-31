@@ -30,16 +30,18 @@ export function QuestionList({ state, busy, go, children }: {
                 return (
                   <li key={q.id} className={`flex min-h-14 items-center justify-between gap-3 rounded-lg px-4 py-2 ${live && q.id === current?.question_id ? "bg-indigo-950 ring-1 ring-indigo-400" : "bg-slate-900"}`}>
                     <div className={q.presented ? "text-slate-400" : ""}>
-                      <p className="break-words">{q.order_in_period}. {q.body}</p>
+                      <p className="break-words">{q.order_in_period}. {q.body || "（画像・映像のみ）"}</p>
                       <p className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
                         {q.time_limit_seconds}秒
+                        {q.media && <span className="rounded bg-slate-600 px-2 text-xs text-white">{q.media.kind === "video" ? "映像" : "画像"}</span>}
+                        {q.correct_unset && <span className="rounded bg-sky-700 px-2 text-xs text-white">正解は後で決める</span>}
                         {q.kind === "order" && <span className="rounded bg-indigo-700 px-2 text-xs text-white">並べ替え</span>}
                         {q.is_final_of_period && <span className="rounded bg-amber-500 px-2 text-xs text-slate-950">最終問題</span>}
                         {q.presented && <span>{live && q.id === current?.question_id ? "出題中" : "出題済み"}</span>}
                       </p>
                     </div>
                     {selectable && (
-                      <button className="btn-sub shrink-0 border-indigo-400" aria-label={`出題: ${q.body}`} disabled={busy || state.participants.length === 0} onClick={() => {
+                      <button className="btn-sub shrink-0 border-indigo-400" aria-label={`出題: ${q.body || "画像・映像のみ"}`} disabled={busy || state.participants.length === 0} onClick={() => {
                         if (q.is_final_of_period && remaining > 1 &&
                           !confirm(`最終問題を出すと、残りの${remaining - 1}問は出題せずにピリオドが終わります。出題しますか？`)) return;
                         void go("show_question", { p_question_id: q.id });

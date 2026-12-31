@@ -48,14 +48,14 @@ const submit = (p: SupabaseClient, id: string, selected: unknown, ms: number | n
 describe("進行", () => {
   it("段階ごとに、公開してよい値だけを返す", async () => {
     const g = await game([short(1, "Q1"), short(1, "Q2"), short(2, "Q3")]);
-    const base = ["body", "id", "media", "number", "period_number"];
+    const base = ["body", "id", "media", "number", "period_number", "time_limit_seconds"];
     const keys = async (p: SupabaseClient) => Object.keys((await g.view(p)).question).sort();
 
     const id = await g.show("Q1");
     expect(await keys(g.ps[0])).toEqual(base);
 
     await g.go("start_answering");
-    const answering = [...base, "kind", "choices", "deadline_at", "grace_ms", "time_limit_seconds", "answer_count"].sort();
+    const answering = [...base, "kind", "choices", "deadline_at", "grace_ms", "answer_count"].sort();
     expect(await keys(g.ps[0])).toEqual(answering);
     const reply = await submit(g.ps[0], id, ["a"], 0);
     expect(Object.keys(reply).sort()).toEqual(["response_time_ms", "selected"]);
@@ -392,6 +392,8 @@ describe("並べ替えクイズ", () => {
   ])("保存を拒否する: %s", async (_, questions, code) => {
     await expect(call(players[0], "save_quiz", { p_quiz_id: null, p_title: "t", p_questions: questions })).rejects.toThrow(code);
   });
+});
+
 describe("問題作成ルール", () => {
   const img = (n: string) => ({ kind: "image", path: `00000000-0000-4000-8000-00000000000${n}/00000000-0000-4000-8000-00000000000${n}.png` });
   it("2〜6択の問題を出題でき、選択肢の画像は回答開始まで、問題文の画像は出題から返す", async () => {
@@ -453,6 +455,4 @@ describe("問題作成ルール", () => {
     // 司会者には、公開前から全順位を返す
     expect((await g.state()).final.ranking).toHaveLength(3);
   });
-});
-
 });

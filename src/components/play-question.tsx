@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { answerText, choiceLabel, orderLabel } from "@/lib/choices";
+import { answerText, choiceLabel, orderLabel, shortLimitNotice } from "@/lib/choices";
 import { errorMessage, isRejected } from "@/lib/errors";
 import { rpc } from "@/lib/supabase/client";
 import type { FinalResult, SessionQuestion, SessionState } from "@/lib/types";
 import type { Clocked } from "@/lib/use-session-state";
-import { deadlineOf, toSeconds, useRemaining } from "@/lib/use-remaining";
+import { deadlineOf, toSeconds, useReached, useRemaining } from "@/lib/use-remaining";
+import { MediaView } from "./media";
 import { REASON } from "./results";
 import { ErrorText } from "./ui";
 
@@ -24,8 +25,17 @@ const STANDING = {
   spectator: ["観戦中（次のピリオドから参加）", "bg-slate-700"],
 } as const;
 
+/** 最終問題かどうかは、タイマーが0になって2秒後に表示する。 */
+export const FINAL_REVEAL_DELAY_MS = 2000;
+export function useFinalShown(state: Clocked<SessionState>, q: SessionQuestion) {
+  const reached = useReached(deadlineOf(state, q.deadline_at), FINAL_REVEAL_DELAY_MS);
+  return Boolean(q.is_final_of_period) && (reached || state.status === "result" || state.status === "period_finished");
+}
+
 export function PlayQuestion({ state, question: q, me, reloaded, refresh }: Props) {
   const [label, color] = STANDING[me.standing];
+  const finalShown = useFinalShown(state, q);
+  const notice = shortLimitNotice(q.time_limit_seconds);
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col gap-5 p-4">
       <header className="flex items-center justify-between gap-3">
@@ -40,7 +50,10 @@ export function PlayQuestion({ state, question: q, me, reloaded, refresh }: Prop
       ) : (
         <>
           <p className="text-sm text-slate-400">ピリオド {q.period_number}・第{q.number}問</p>
-          <h1 className="text-xl font-bold break-words">{q.body}</h1>
+          {q.body && <h1 className="text-xl font-bold break-words">{q.body}</h1>}
+          {q.media && <MediaView media={q.media} className="max-h-[40dvh] w-full rounded-xl object-contain" />}
+          {notice && <p data-testid="short-limit" className="rounded-xl bg-amber-400 px-4 py-2 text-center text-xl font-bold text-slate-950">{notice}</p>}
+          {finalShown && state.status !== "result" && <p data-testid="final-flag" className="reveal rounded-xl bg-amber-500 px-4 py-2 text-center font-bold text-slate-950">ピリオド最終問題です！</p>}
           {state.status === "question_preview" && <p className="my-auto text-center text-lg text-slate-300">まもなく回答開始です</p>}
           {(state.status === "answering" || state.status === "answer_closed") && <AnswerPanel state={state} question={q} canAnswer={me.standing === "alive"} reloaded={reloaded} refresh={refresh} />}
           {(state.status === "showing_distribution" || state.status === "result") && <Outcome state={state} question={q} me={me} />}
@@ -61,15 +74,19 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
   const remaining = useRemaining(deadline);
 
   // 選択肢が実際に描画された後を計測の起点にする。リロード後は起点を失っているため計測しない
+  // 選択肢に画像・映像があるときは、すべて読み込めてから起点にする
+  const mediaTotal = q.choices?.filter((c) => c.media).length ?? 0;
+  const [mediaReady, setMediaReady] = useState(0);
+  const ready = mediaReady >= mediaTotal;
   useEffect(() => {
-    if (reloaded) return;
+    if (reloaded || !ready) return;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         shownAt.current ??= performance.now();
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [reloaded]);
+  }, [reloaded, ready]);
 
   async function answer(choiceIds: string[]) {
     const now = performance.now();
@@ -113,14 +130,15 @@ function AnswerPanel({ state, question: q, canAnswer, reloaded, refresh }: Omit<
     <>
       <p role="timer" className="text-center text-5xl font-bold tabular-nums">{remaining === null ? "" : toSeconds(remaining)}</p>
       {ordering && <p className="text-center font-bold text-amber-300">正しい順番にタップしてください</p>}
-      <div className="flex flex-col gap-3">
+      <div className={`grid gap-3 ${mediaTotal > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
         {q.choices?.map((c, i) => {
           const shown = selected ?? (ordering ? order : []);
           const mine = shown.includes(c.id);
           return (
             <button key={c.id} disabled={locked} aria-pressed={mine} onClick={() => tap(c.id)}
               className={`min-h-18 touch-manipulation rounded-2xl border-2 px-5 py-3 text-left text-lg font-bold break-all ${mine ? "border-white bg-indigo-600" : "border-slate-600 bg-slate-800 active:bg-indigo-700 disabled:opacity-50"}`}>
-              {choiceLabel(q.kind, i)}. {c.text}
+              {c.media && <MediaView media={c.media} onReady={() => setMediaReady((n) => n + 1)} className="mb-2 max-h-40 w-full rounded-lg object-contain" />}
+              {choiceLabel(q.kind, i)}.{c.text && ` ${c.text}`}
               {ordering && mine && <span className="float-right rounded-full bg-white px-3 text-slate-950">{shown.indexOf(c.id) + 1}番目</span>}
             </button>
           );
@@ -182,16 +200,26 @@ function Outcome({ state, question: q, me }: { state: SessionState; question: Se
 export function PlayFinal({ final, me }: { final: FinalResult; me: Props["me"] }) {
   const mine = final.ranking.find((r) => r.entry_id === me.entry_id);
   const winners = final.ranking.filter((r) => r.rank === 1);
+  const complete = final.revealed >= final.top_count;
+  if (!mine && !complete) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center gap-6 p-6 text-center">
+        <h1 className="text-xl font-bold">総合結果</h1>
+        <p className="break-all">{me.nickname}</p>
+        <p data-testid="my-rank" className="text-3xl font-bold">順位の発表をお待ちください</p>
+      </main>
+    );
+  }
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center gap-6 p-6 text-center">
       <h1 className="text-xl font-bold">総合結果</h1>
-      {mine?.rank === 1 && <p className="reveal w-full rounded-2xl bg-amber-400 px-4 py-6 text-3xl font-bold text-slate-950">🏆 {winners.length > 1 ? "同時優勝" : "総合優勝"}！</p>}
+      {mine?.rank === 1 && complete && <p className="reveal w-full rounded-2xl bg-amber-400 px-4 py-6 text-3xl font-bold text-slate-950">🏆 {winners.length > 1 ? "同時優勝" : "総合優勝"}！</p>}
       <div className="card w-full">
         <p className="break-all">{me.nickname}</p>
         <p data-testid="my-rank" className="text-5xl font-bold">{mine ? `${mine.rank}位` : "順位なし"}</p>
         <p className="mt-2 text-slate-300">{mine ? `正解 ${mine.correct_count}問・合計 ${(mine.total_ms / 1000).toFixed(2)}秒` : "正解が1問以上の人が順位の対象です"}</p>
       </div>
-      <p>総合優勝: <strong className="break-all text-amber-300">{winners.map((w) => w.nickname).join("、") || "なし"}</strong></p>
+      {complete && <p>総合優勝: <strong className="break-all text-amber-300">{winners.map((w) => w.nickname).join("、") || "なし"}</strong></p>}
     </main>
   );
 }

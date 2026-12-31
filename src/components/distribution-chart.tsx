@@ -1,4 +1,5 @@
 import { choiceLabel, orderLabel } from "@/lib/choices";
+import { MediaView } from "./media";
 import type { Choice, Distribution, QuestionKind } from "@/lib/types";
 
 type Props = {
@@ -19,7 +20,7 @@ function OrderDistribution({ choices, distribution, correct }: Props) {
   return (
     <div className="flex w-full flex-col gap-[0.6em]">
       <ul className="flex flex-wrap gap-x-[1.5em] gap-y-[0.2em]" aria-label="選択肢">
-        {choices.map((c, i) => <li key={c.id} className="break-all">{choiceLabel("order", i)}. {c.text}</li>)}
+        {choices.map((c, i) => <li key={c.id} className="break-all">{choiceLabel("order", i)}.{c.text && ` ${c.text}`}{c.media && <MediaView media={c.media} className="ml-[0.4em] inline-block h-[1.6em] align-middle" />}</li>)}
       </ul>
       {correct && (
         <p data-testid="correct-order" className="font-bold text-emerald-300">
@@ -51,7 +52,8 @@ function ChoiceDistribution({ choices, distribution, correct }: Props) {
           <li key={c.id} data-testid={`choice-${c.id}`} className={correct && !isCorrect ? "text-slate-400" : "text-white"}>
             <div className="flex items-baseline justify-between gap-[1em] text-left">
               <span className="break-all">
-                {i + 1}. {c.text}
+                {i + 1}.{c.text && ` ${c.text}`}
+                {c.media && <MediaView media={c.media} className="ml-[0.4em] inline-block h-[2em] align-middle rounded" />}
                 {isCorrect && <strong className="ml-[0.6em] whitespace-nowrap text-emerald-300">✓ 正解</strong>}
               </span>
               <strong className="shrink-0 tabular-nums">{count}人</strong>

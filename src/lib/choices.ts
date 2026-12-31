@@ -10,7 +10,12 @@ export const orderLabel = (choices: Choice[], ids: string[]) =>
 
 /** 回答や正解を、記号を付けた文章にする。 */
 export function answerText(kind: QuestionKind | undefined, choices: Choice[] = [], ids: string[] = []) {
-  const item = (c: Choice) => `${choiceLabel(kind, choices.indexOf(c))}. ${c.text}`;
+  const item = (c: Choice) => `${choiceLabel(kind, choices.indexOf(c))}. ${c.text || (c.media?.kind === "video" ? "（映像）" : "（画像）")}`;
   if (kind === "order") return ids.flatMap((id) => choices.filter((c) => c.id === id).map(item)).join(" → ");
   return choices.filter((c) => ids.includes(c.id)).map(item).join("、");
 }
+
+/** 制限時間が10秒未満の問題は、回答者に短いことを知らせる。 */
+export const SHORT_LIMIT_SECONDS = 10;
+export const shortLimitNotice = (seconds: number | undefined) =>
+  seconds !== undefined && seconds < SHORT_LIMIT_SECONDS ? `${seconds}秒でお答えください` : null;

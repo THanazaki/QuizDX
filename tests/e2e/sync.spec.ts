@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { becomeHost, playUrl, useQuiz } from "./session";
+import { becomeHost, playUrl, revealFinal, useQuiz } from "./session";
 
 // 定期的な再取得（10秒ごと）より短い時間で反映されることを確かめ、Realtimeの通知が届いていることを保証する
 const soon = { timeout: 3000 };
@@ -79,6 +79,9 @@ test("同じセッションの3画面が、全状態とリロード後で一致�
   await host.getByRole("button", { name: "総合結果を発表" }).click();
   await both(async () => {
     await expect(status).toHaveText("ゲーム終了", soon);
+  });
+  await revealFinal(host);
+  await both(async () => {
     await expect(screen.getByTestId("winners")).toHaveText("どうき", soon);
     await expect(play.getByTestId("my-rank")).toHaveText("1位", soon);
   });

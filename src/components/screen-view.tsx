@@ -42,7 +42,7 @@ export function ScreenView({ token }: { token: string | null }) {
     );
   }
   if (!state) return <Loading />;
-  if (state.question) return <><Reconnecting show={!online} /><ScreenQuestion state={state} question={state.question} /></>;
+  if (state.question) return <><Reconnecting show={!online} /><ScreenQuestion key={state.question.id} state={state} question={state.question} /></>;
   if (state.final) return <><Reconnecting show={!online} /><ScreenFinal title={state.title} final={state.final} /></>;
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-[3vh] p-[3vh] text-center">

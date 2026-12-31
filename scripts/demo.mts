@@ -143,6 +143,12 @@ async function autoHost(c: SupabaseClient) {
     const s = await rpc<HostState>(c, "get_host_state", {});
     const go = (fn: string, args = {}) => rpc(c, fn, { p_expected_version: s.version, ...args });
     if (s.status === "game_finished") {
+      // 総合成績を、トップ10の10位から1人ずつ表示する
+      if (s.final && (s.final as { revealed?: number; top_count?: number }).revealed! < (s.final as { top_count?: number }).top_count!) {
+        await sleep(3000);
+        await go("reveal_final_next");
+        continue;
+      }
       console.log(`総合優勝: ${s.final?.ranking.filter((r) => r.rank === 1).map((r) => r.nickname).join("、") || "なし"}`);
       return;
     }

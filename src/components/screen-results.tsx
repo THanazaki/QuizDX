@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { FinalResult, Outcome } from "@/lib/types";
 import { RankingTable } from "./results";
 
@@ -31,7 +32,54 @@ export function ScreenPeriodEnd({ period, champion }: { period: number; champion
   );
 }
 
+const PAGE = 10;
+const PAGE_MS = 4000;
+
+type Row = FinalResult["ranking"][number];
+const Row = ({ r, big = false }: { r: Row; big?: boolean }) => (
+  <li className={`reveal flex items-baseline gap-[0.8em] ${big ? "text-[1.4em] font-bold text-amber-300" : ""}`}>
+    <span className="w-[3.5em] text-right tabular-nums text-slate-400">{r.rank}位</span>
+    <strong className="min-w-0 flex-1 truncate">{r.nickname}</strong>
+    <span className="tabular-nums">{r.correct_count}問・{(r.total_ms / 1000).toFixed(2)}秒</span>
+  </li>
+);
+
+/** 総合成績の発表中。11位以下は最下位から10人ずつ自動で、トップ10は司会者の操作で10位から1人ずつ出す。 */
+function ScreenFinalStaged({ title, final }: { title: string; final: FinalResult }) {
+  const lower = final.ranking.filter((r) => r.position > PAGE).sort((a, b) => b.position - a.position);
+  const pages = Math.ceil(lower.length / PAGE);
+  const [page, setPage] = useState(final.revealed > 0 ? pages : 0);
+  useEffect(() => {
+    if (page >= pages) return;
+    const t = setTimeout(() => setPage((p) => p + 1), PAGE_MS);
+    return () => clearTimeout(t);
+  }, [page, pages]);
+  const top = final.ranking.filter((r) => r.position <= PAGE).sort((a, b) => b.position - a.position);
+  const showTop = final.revealed > 0;
+  const shown = Math.min(page, pages - 1);
+  return (
+    <main className="flex min-h-dvh flex-col gap-[3vh] p-[4vh]">
+      <h1 className="text-center text-[4vh] text-slate-300">{title} 総合結果</h1>
+      {showTop ? (
+        <ul data-testid="final-top" className="mx-auto flex w-full max-w-[120vh] flex-col gap-[1vh] text-[3.6vh]" aria-label="トップ10">
+          {top.map((r, i) => <Row key={r.entry_id} r={r} big={i === top.length - 1} />)}
+        </ul>
+      ) : page < pages ? (
+        <div className="mx-auto flex w-full max-w-[120vh] flex-1 flex-col gap-[2vh] text-[3.6vh]">
+          <p className="text-slate-300">{lower[shown * PAGE].position}位 〜 {lower[Math.min(lower.length, (shown + 1) * PAGE) - 1].position}位</p>
+          <ul key={shown} data-testid="final-lower" className="flex flex-col gap-[1vh]">
+            {lower.slice(shown * PAGE, (shown + 1) * PAGE).map((r) => <Row key={r.entry_id} r={r} />)}
+          </ul>
+        </div>
+      ) : (
+        <p data-testid="final-wait" className="reveal my-auto text-center text-[8vh] font-bold text-amber-300">いよいよ トップ10 の発表！</p>
+      )}
+    </main>
+  );
+}
+
 export function ScreenFinal({ title, final }: { title: string; final: FinalResult }) {
+  if (final.revealed < final.top_count) return <ScreenFinalStaged title={title} final={final} />;
   const winners = final.ranking.filter((r) => r.rank === 1);
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-[3vh] p-[4vh] text-center">

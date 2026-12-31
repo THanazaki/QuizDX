@@ -112,7 +112,7 @@ export function HostControls({ state, refresh, busy, error, go }: {
       {state.demo_count > 0 && status !== "waiting" && status !== "game_finished" && (
         <p className="text-sm text-amber-300">デモモード中（架空の参加者 {state.demo_count}人）</p>
       )}
-      {showQuestion && <p className="text-xl font-bold break-words">{question.body}</p>}
+      {showQuestion && <p className="text-xl font-bold break-words">{question.body || "（画像・映像のみ）"}</p>}
 
       {/* 次の操作は常に上に置き、結果が長くなっても位置が動かないようにする */}
       {status === "question_preview" && <button className="btn" disabled={busy} onClick={() => go("start_answering")}>回答開始</button>}
@@ -123,7 +123,12 @@ export function HostControls({ state, refresh, busy, error, go }: {
         </div>
       )}
       {status === "answer_closed" && <button className="btn" disabled={busy} onClick={() => go("show_distribution")}>分布を表示</button>}
-      {status === "showing_distribution" && <button className="btn" disabled={busy} onClick={() => go("reveal_result")}>正解発表</button>}
+      {(status === "answer_closed" || status === "showing_distribution") && question?.correct_unset && (
+        <CorrectPicker question={question} busy={busy} go={go} />
+      )}
+      {status === "showing_distribution" && (
+        <button className="btn" disabled={busy || (question?.correct_unset && question.correct_answers.length === 0)} onClick={() => go("reveal_result")}>正解発表</button>
+      )}
       {status === "result" && state.ranking_pending && !state.ranking_started && (
         <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("start_ranking")}>
           {state.ranking?.kind === "fastest" ? "最初に押した10人を表示" : "最後に押した10人を表示"}
@@ -170,11 +175,34 @@ export function HostControls({ state, refresh, busy, error, go }: {
           {gaps.map((a) => `${a.nickname}（端末 ${(a.response_time_ms / 1000).toFixed(2)}秒 / サーバー ${(a.server_elapsed_ms / 1000).toFixed(2)}秒）`).join("、")}
         </p>
       )}
+      {status === "game_finished" && state.final && state.final.revealed < state.final.top_count && (
+        <button className="btn bg-amber-600 hover:bg-amber-500" disabled={busy} onClick={() => go("reveal_final_next")}>
+          {state.final.top_count - state.final.revealed}位を表示
+        </button>
+      )}
       {state.final && (
         <div className="max-h-[60vh] overflow-y-auto" tabIndex={0} role="region" aria-label="総合順位">
           <RankingTable final={state.final} />
         </div>
       )}
     </section>
+  );
+}
+
+/** 正解を後で決める問題は、回答の締切後に、司会者が正解を選ぶ。 */
+function CorrectPicker({ question, busy, go }: { question: HostState["questions"][number]; busy: boolean; go: Go }) {
+  const chosen = question.correct_answers;
+  return (
+    <div data-testid="correct-picker" className="flex flex-col gap-2 rounded-lg border border-sky-500 p-3">
+      <p className="font-bold text-sky-200">{chosen.length === 0 ? "正解を選んでください（選ぶまで正解発表できません）" : "正解を選びました（正解発表の前なら変更できます）"}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {question.choices.map((c, i) => (
+          <button key={c.id} className={`btn-sub text-left ${chosen.includes(c.id) ? "border-emerald-400 bg-emerald-900" : ""}`} aria-pressed={chosen.includes(c.id)}
+            disabled={busy} onClick={() => go("set_correct_answers", { p_ids: [c.id] })}>
+            {i + 1}. {c.text || (c.media?.kind === "video" ? "（映像）" : "（画像）")}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

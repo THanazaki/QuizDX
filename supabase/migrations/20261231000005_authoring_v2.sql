@@ -278,13 +278,13 @@ begin
 
   select * into q from public.session_questions where id = r.current_question_id;
   v_question := jsonb_build_object(
-    'id', q.id, 'body', q.body, 'media', q.media,
+    'id', q.id, 'body', q.body, 'media', q.media, 'time_limit_seconds', q.time_limit_seconds,
     'period_number', (select period_number from public.periods where id = q.period_id),
     'number', (select count(*) from public.session_questions
                where period_id = q.period_id and presented_at <= q.presented_at));
   if r.status <> 'question_preview' then
     v_question := v_question || jsonb_build_object(
-      'kind', q.kind, 'choices', q.choices, 'time_limit_seconds', q.time_limit_seconds,
+      'kind', q.kind, 'choices', q.choices,
       'deadline_at', q.deadline_at, 'grace_ms', r.grace_ms);
     select * into a from public.answers where question_id = q.id and entry_id = e.id;
     if a.id is not null then

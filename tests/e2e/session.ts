@@ -26,3 +26,12 @@ export async function useQuiz(host: Page, title: string) {
 export async function playUrl() {
   return `/play?token=${await currentJoinToken()}`;
 }
+
+/** 総合成績を、司会者のボタンでトップ10の最後（1位）まで1人ずつ表示する。 */
+export async function revealFinal(host: Page) {
+  const next = host.getByRole("button", { name: /^\d+位を表示$/ });
+  for (let i = 0; i < 10 && (await next.isVisible()); i++) {
+    await next.click();
+    await host.waitForTimeout(300);
+  }
+}

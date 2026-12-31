@@ -3,7 +3,7 @@ const MESSAGES: Record<string, string> = {
   not_host: "司会者の権限がありません。",
   not_member: "まだ参加していません。",
   invalid_title: "タイトルは1〜100文字で入力してください。",
-  invalid_question: "問題文・選択肢・正解・制限時間（1〜300秒）を確認してください。",
+  invalid_question: "問題文（または画像・映像）・選択肢（2〜6個）・正解・制限時間（1〜300秒）を確認してください。",
   order_not_last: "並べ替えクイズは、各ピリオドの最後の問題にだけ設定できます。",
   invalid_periods: "ピリオド番号は1から続けて設定してください。",
   no_questions: "問題を1〜200問の範囲で登録してください。",
@@ -25,6 +25,9 @@ const MESSAGES: Record<string, string> = {
   answer_closed: "回答の受付は終了しました。",
   not_alive: "この問題には回答できません。次のピリオドまでお待ちください。",
   invalid_answer: "回答の形式が正しくありません。",
+  correct_not_set: "正解が決まっていません。正解を選んでください。",
+  media_type: "画像（PNG/JPEG/WebP/GIF）か映像（MP4/WebM）を選んでください。",
+  media_size: "ファイルが大きすぎます（画像は5MB、映像は50MBまで）。",
   already_host: "このブラウザはすでに司会者です。",
 };
 

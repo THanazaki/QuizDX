@@ -23,3 +23,14 @@ export function deadlineOf(state: { clock_offset: number }, deadlineAt: string |
 }
 
 export const toSeconds = (ms: number) => Math.max(0, Math.ceil(ms / 1000));
+
+/** 基準時刻（performance.now() 基準）から delay ミリ秒が過ぎたか。基準がなければ false。 */
+export function useReached(at: number | null, delay: number): boolean {
+  const [reached, setReached] = useState(false);
+  useEffect(() => {
+    if (at === null) return;
+    const timer = setTimeout(() => setReached(true), Math.max(0, at + delay - performance.now()) + 20);
+    return () => clearTimeout(timer);
+  }, [at, delay]);
+  return at !== null && reached;
+}
