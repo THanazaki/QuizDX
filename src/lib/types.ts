@@ -11,7 +11,8 @@ export type SessionStatus =
 /** 画像・映像。path は Storage（quiz-media）内のパス。 */
 export type Media = { kind: "image" | "video"; path: string };
 
-export type Choice = { id: string; text: string; media?: Media | null };
+/** note は、並べ替え（ボーナス）で、その選択肢の正解の位置を公開したときに出す補足情報（出題中は端末へ送らない）。 */
+export type Choice = { id: string; text: string; media?: Media | null; note?: string };
 
 export type QuestionKind = "choice" | "order";
 
@@ -27,8 +28,6 @@ export type QuestionInput = {
   media?: Media | null;
   /** true なら、正解は複数あり、すべて選ばないと失格。 */
   multiple?: boolean;
-  /** 並べ替え（ボーナス）の、正解発表時に出す補足情報。 */
-  answer_note?: string | null;
 };
 
 /** 4択は choice_id ごと、並べ替えは order（回答された順番）ごとの人数。 */
@@ -50,8 +49,8 @@ export type SessionQuestion = {
   order_total?: number;
   champion_correct?: boolean;
   order_winners?: { entry_id: string; nickname: string }[];
-  /** 正解の公開が終わったとき、補足情報を出す。 */
-  answer_note?: string;
+  /** 公開した正解の位置の選択肢に付いた補足情報（選択肢のIDごと）。 */
+  choice_notes?: Record<string, string>;
   /** 制限時間は、出題（シンキングタイム）から公開する。 */
   time_limit_seconds?: number;
   kind?: QuestionKind;

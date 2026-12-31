@@ -21,7 +21,8 @@ test("複数正解の最終問題のあと、並べ替え（ボーナス）を�
     await host.getByLabel(`選択肢${"ABCD"[i]}`, { exact: true }).fill(text);
   }
   for (const [i, label] of ["B", "D", "A", "C"].entries()) await host.getByLabel(`${i + 1}番目`).selectOption({ label });
-  await host.getByLabel(/正解発表時に表示する補足情報/).fill("札幌は北海道、仙台は東北にあります");
+  await host.getByLabel("選択肢Bの補足情報").fill("札幌は北海道");
+  await host.getByLabel("選択肢Dの補足情報").fill("仙台は東北");
   await expect(host.getByText("正しい順番: B → D → A → C")).toBeVisible();
   await expect(host.locator("span", { hasText: /^最終問題$/ })).toHaveCount(1); // 最終問題は並べ替えの手前の問題
   await host.getByRole("button", { name: "保存する" }).click();
@@ -86,7 +87,8 @@ test("複数正解の最終問題のあと、並べ替え（ボーナス）を�
   await host.getByRole("button", { name: "1番目の正解を表示" }).click();
   await expect(screen.getByTestId("order-slots")).toContainText("1番目: B. 札幌");
   await expect(screen.getByTestId("champion-order")).toContainText("A ✗"); // 公開した位置ごとに、チャンピオンの答えの正誤を示す
-  await expect(screen.getByTestId("answer-note")).toHaveCount(0);
+  await expect(screen.getByTestId("choice-note")).toHaveText("札幌は北海道"); // 公開した位置の補足だけ
+  await expect(screen.getByText("仙台は東北")).toHaveCount(0);
   await expect(screen.getByTestId("order-slots")).toContainText("2番目: ？");
   await host.getByRole("button", { name: "2番目の正解を表示" }).click();
   await expect(screen.getByTestId("order-slots")).toContainText("2番目: D. 仙台");
@@ -95,10 +97,10 @@ test("複数正解の最終問題のあと、並べ替え（ボーナス）を�
   await host.getByRole("button", { name: /^3番目以降の正解を表示$/ }).click();
   await expect(screen.getByTestId("order-slots")).toContainText("4番目: C. 那覇");
   await expect(screen.getByTestId("champion-verdict")).toContainText("不正解");
-  await expect(screen.getByTestId("host-champion-verdict")).toContainText("不正解");
+  await expect(host.getByTestId("host-champion-verdict")).toContainText("不正解");
   await expect(jiro.getByTestId("bonus-champion")).toContainText("不正解");
-  await expect(screen.getByTestId("answer-note")).toHaveText("札幌は北海道、仙台は東北にあります");
-  await expect(jiro.getByTestId("answer-note")).toBeVisible();
+  await expect(screen.getByTestId("choice-note")).toHaveText(["札幌は北海道", "仙台は東北"]);
+  await expect(jiro.getByTestId("choice-note")).toHaveCount(2);
   await expect(jiro.getByTestId("bonus-result")).toContainText("正解");
   // チャンピオンが不正解なので、ほかの正解者を表示できる
   await expect(screen.getByTestId("order-winners")).toHaveCount(0);

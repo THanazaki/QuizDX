@@ -208,8 +208,13 @@ export function HostControls({ state, refresh, busy, error, go }: {
           ピリオドチャンピオン: <span className={state.bonus.champion_correct ? "text-emerald-300" : "text-rose-300"}>{state.bonus.champion_correct ? "正解" : "不正解"}</span>
         </p>
       )}
-      {status === "result" && question?.kind === "order" && question.answer_note && !state.bonus_pending && (
-        <p className="rounded-lg bg-slate-900 px-3 py-2 text-sm whitespace-pre-wrap">補足情報: {question.answer_note}</p>
+      {status === "result" && question?.kind === "order" && question.choices.some((c) => c.note) && (
+        <ul className="rounded-lg bg-slate-900 px-3 py-2 text-sm">
+          {question.correct_answers.map((id, i) => {
+            const c = question.choices.find((x) => x.id === id);
+            return c?.note ? <li key={id}>{i + 1}番目（{c.text || "画像"}）: {c.note}</li> : null;
+          })}
+        </ul>
       )}
       {state.bonus?.order_winners && status === "result" && (
         <p className="text-sm text-slate-300">ほかの正解者（回答順）: {state.bonus.order_winners.map((w) => w.nickname).join("、") || "なし"}</p>

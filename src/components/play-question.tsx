@@ -249,14 +249,15 @@ function BonusOutcome({ question: q, me, status }: { question: SessionQuestion; 
       {status === "result" && (
         <ol className="flex flex-col gap-1 text-left">
           {Array.from({ length: choices.length }, (_, i) => (
-            <li key={i}>{i + 1}番目: <strong className="text-emerald-300">{revealed[i] ? label(revealed[i]) : "？"}</strong></li>
+            <li key={i}>{i + 1}番目: <strong className="text-emerald-300">{revealed[i] ? label(revealed[i]) : "？"}</strong>
+              {revealed[i] && q.choice_notes?.[revealed[i]] && <span data-testid="choice-note" className="block text-sm text-slate-300">{q.choice_notes[revealed[i]]}</span>}
+            </li>
           ))}
         </ol>
       )}
       {q.champion_correct !== undefined && (
         <p data-testid="bonus-champion">ピリオドチャンピオンは <strong className={q.champion_correct ? "text-emerald-300" : "text-rose-300"}>{q.champion_correct ? "正解" : "不正解"}</strong></p>
       )}
-      {q.answer_note && <p data-testid="answer-note" className="rounded-xl bg-slate-800 px-4 py-3 text-left whitespace-pre-wrap">{q.answer_note}</p>}
       {complete && (
         <p data-testid="bonus-result" className={`reveal rounded-2xl px-4 py-5 text-3xl font-bold ${q.my_correct ? "bg-emerald-700" : "bg-slate-700"}`}>
           {q.my_correct ? "○ 正解！" : q.my_answer ? "× 不正解" : "未回答"}

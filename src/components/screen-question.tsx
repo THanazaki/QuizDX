@@ -172,6 +172,9 @@ function BonusPanel({ state, question: q }: { state: SessionState; question: Ses
             {choices.map((_, i) => (
               <li key={i} className={revealed[i] ? "reveal font-bold text-emerald-300" : "text-slate-500"}>
                 {i + 1}番目: {revealed[i] ? text(revealed[i]) : "？"}
+                {revealed[i] && q.choice_notes?.[revealed[i]] && (
+                  <span data-testid="choice-note" className="reveal block text-[2.8vh] font-normal text-slate-200">{q.choice_notes[revealed[i]]}</span>
+                )}
               </li>
             ))}
           </ol>
@@ -179,9 +182,6 @@ function BonusPanel({ state, question: q }: { state: SessionState; question: Ses
             <p data-testid="champion-verdict" className="reveal text-center text-[5vh] font-bold">
               {q.champion_correct ? "👑 チャンピオンは正解！" : "チャンピオンは不正解…"}
             </p>
-          )}
-          {q.answer_note && step >= total && (
-            <p data-testid="answer-note" className="reveal rounded-2xl bg-slate-800 px-[3vh] py-[2vh] text-center text-[3.4vh] whitespace-pre-wrap">{q.answer_note}</p>
           )}
           {q.order_winners && (
             <p data-testid="order-winners" className="reveal text-center">

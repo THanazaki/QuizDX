@@ -430,20 +430,25 @@ describe("並べ替えクイズ", () => {
     await expect(none.show("並べ替え")).rejects.toThrow("question_unavailable");
   });
 
-  it("補足情報は、正解の公開が終わるまで返さない", async () => {
-    const note = short(1, "並べ替え", { kind: "order", correct_answers: ["c", "a", "d", "b"], answer_note: "補足です" });
+  it("選択肢の補足情報は、出題中は返さず、正解の位置を公開したときにその選択肢の分だけ返す", async () => {
+    const choices = ["a", "b", "c", "d"].map((id) => ({ id, text: `選択肢${id}`, note: `補足${id}` }));
+    const note = short(1, "並べ替え", { kind: "order", correct_answers: ["c", "a", "d", "b"], choices });
     const g = await game([short(1, "最終"), note], 2);
     await round(g, "最終", [["a", 10], ["b", 20]]);
     await g.show("並べ替え");
     await g.go("start_answering");
+    expect(JSON.stringify((await g.view(g.ps[1])).question)).not.toContain("補足");
     await g.closeAfterDeadline();
     await g.go("reveal_result");
+    expect(JSON.stringify((await g.view(g.ps[1])).question)).not.toContain("補足");
     await g.go("reveal_order_step");
-    expect((await g.view(g.ps[1])).question).not.toHaveProperty("answer_note");
+    expect((await g.view(g.ps[1])).question.choice_notes).toEqual({ c: "補足c" });
     await g.go("reveal_order_step");
+    expect((await g.view(g.ps[1])).question.choice_notes).toEqual({ c: "補足c", a: "補足a" });
     await g.go("reveal_order_step");
-    expect((await g.view(g.ps[1])).question.answer_note).toBe("補足です");
-    await expect(call(players[0], "save_quiz", { p_quiz_id: null, p_title: "t", p_questions: [short(1, "x", { kind: "order", correct_answers: ["a", "b", "c", "d"], answer_note: "あ".repeat(501) })] })).rejects.toThrow();
+    expect(Object.keys((await g.view(g.ps[1])).question.choice_notes).sort()).toEqual(["a", "b", "c", "d"]);
+    const long = choices.map((c, i) => (i ? c : { ...c, note: "あ".repeat(201) }));
+    await expect(call(players[0], "save_quiz", { p_quiz_id: null, p_title: "t", p_questions: [short(1, "x", { kind: "order", correct_answers: ["a", "b", "c", "d"], choices: long })] })).rejects.toThrow();
   });
 
   it("ピリオドを終了したあとでも、ボーナスを出題できる。終了後はもう一度ピリオドを終了する", async () => {
